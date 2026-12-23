@@ -51,3 +51,5 @@ node test/sim.mjs && node test/real.mjs && node test/planner.mjs
 ```
 
 MIT licence. MediaPipe engine and models: Apache 2.0.
+
+The typeface is [Inter](https://github.com/rsms/inter), under the SIL Open Font License (`fonts/LICENSE`).

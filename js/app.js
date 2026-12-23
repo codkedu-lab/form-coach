@@ -12,6 +12,7 @@ import { SCIENCE, SURE } from './science.js';
 import * as charts from './charts.js';
 import * as stats from './stats.js';
 import { Recorder, saveVideo } from './recorder.js';
+import { icon, badge, shotPicture } from './icons.js';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) =>
@@ -36,47 +37,50 @@ const session = {
 /* ===================== navigation ===================== */
 
 function show(tab) {
+  if (updateReady) { location.reload(); return; }
   if (!TABS.includes(tab)) tab = 'home';
   if (session.running && tab !== 'train') stopLive(false);
+  document.querySelectorAll('dialog[open]').forEach((d) => d.close());
+  document.body.classList.remove('flow');
   for (const t of TABS) $(`view-${t}`).classList.toggle('active', t === tab);
-  for (const a of document.querySelectorAll('.tabs a')) a.classList.toggle('on', a.dataset.tab === tab);
+  const lit = { log: 'train', settings: 'home' }[tab] || tab;
+  for (const a of document.querySelectorAll('.tabs a')) { a.classList.toggle('on', a.dataset.tab === lit); a.toggleAttribute('aria-current', a.dataset.tab === lit); }
   window.scrollTo(0, 0);
   ({ home: renderHome, plan: renderPlan, log: renderLog, progress: renderProgress, settings: renderSettings,
      train: () => trainStep('choose') }[tab] || (() => {}))();
 }
-function route() { show((location.hash || '#home').slice(1).split('?')[0]); }
+
+function route() {
+  if (location.hash === '#train' && ['live', 'result'].includes(session.step)) return;   // kept open by the back button, see wire()
+  show((location.hash || '#home').slice(1).split('?')[0]);
+}
+
+/* A new version was downloaded in the background. Switch to it, but never in the
+ * middle of a set or while something is being typed. */
+let updateReady = false;
+function applyUpdate() {
+  const busy = session.running || session.step === 'result' || session.step === 'setup' || document.querySelector('dialog[open]') || /INPUT|SELECT|TEXTAREA/.test(document.activeElement?.tagName);
+  if (busy) updateReady = true; else location.reload();
+}
+
+/* 2026-12-24 is for computers. People read "Today" or "24 Dec". */
+function niceDate(d) {
+  const ago = Math.round((Date.parse(today()) - Date.parse(d)) / 864e5);
+  if (ago === 0 || ago === 1) return ago ? 'Yesterday' : 'Today';
+  const x = new Date(`${d}T12:00:00`);
+  return `${x.getDate()} ${x.toLocaleString('en', { month: 'short' })}${x.getFullYear() === new Date().getFullYear() ? '' : ` ${x.getFullYear()}`}`;
+}
 
 let toastTimer = null;
 function toast(msg) {
   const el = $('toast');
+  (document.querySelector('dialog[open]') || $('app')).append(el);   // a sheet would cover it otherwise
   el.textContent = msg; el.hidden = false;
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => { el.hidden = true; }, 2600);
 }
 
-/* ===================== camera-position diagram ===================== */
-/* A tiny picture is worth more than a sentence when you are stood in a gym. */
-function diagram(view) {
-  const phone = '<rect x="4" y="30" width="13" height="22" rx="2.5" class="d-phone"/>'
-              + '<circle cx="10.5" cy="41" r="2.6" class="d-lens"/>';
-  const body = (kind) => {
-    if (kind === 'side') {
-      return '<circle cx="56" cy="22" r="7" class="d-body"/>'
-           + '<path d="M56 29 L56 46 M56 46 L52 60 M56 46 L61 60 M56 34 L63 40" class="d-limb"/>';
-    }
-    if (kind === 'front') {
-      return '<circle cx="56" cy="22" r="7" class="d-body"/>'
-           + '<path d="M56 29 L56 46 M56 46 L49 60 M56 46 L63 60 M56 33 L46 40 M56 33 L66 40" class="d-limb"/>'
-           + '<circle cx="53" cy="21" r="1.2" class="d-face"/><circle cx="59" cy="21" r="1.2" class="d-face"/>';
-    }
-    return '<circle cx="56" cy="22" r="7" class="d-body"/>'
-         + '<path d="M56 29 L56 46 M56 46 L49 60 M56 46 L63 60 M56 33 L46 40 M56 33 L66 40" class="d-limb"/>'
-         + '<path d="M51 26 Q56 30 61 26" class="d-limb"/>';
-  };
-  const arrow = '<path d="M20 41 L38 41" class="d-ray"/><path d="M38 41 l-5 -3 l0 6 z" class="d-rayhead"/>';
-  return `<svg viewBox="0 0 74 66" class="camsvg" role="img" aria-label="Camera position: ${esc(view)}">
-    ${phone}${arrow}${body(view)}</svg>`;
-}
+
 
 /* ===================== home ===================== */
 
@@ -86,9 +90,10 @@ function weekNow() {
 }
 
 function renderRings(into) {
-  const { s, sum } = weekNow();
-  into.innerHTML = charts.ring(sum.sets, s.weeklySetsTarget, 'Sets', 'this week')
-                 + charts.ring(sum.days, s.weeklyDaysTarget, 'Days', 'this week');
+  const { s, sum } = weekNow(), streak = store.streakDays();
+  into.innerHTML = `${charts.rings([[sum.days, s.weeklyDaysTarget, 'Days'], [sum.sets, s.weeklySetsTarget, 'Sets']])}
+    <div class="legend"><p class="l0"><b>${sum.days}/${esc(s.weeklyDaysTarget)}</b> days</p><p class="l1"><b>${sum.sets}/${esc(s.weeklySetsTarget)}</b> sets</p>
+    <p>${streak > 1 ? `${streak} days in a row` : 'This week'}</p></div>`;
 }
 
 function isStandalone() {
@@ -108,17 +113,10 @@ function renderInstallHint() {
   if (isStandalone() || dismissed) { el.hidden = true; return; }
   el.hidden = false;
   el.className = 'card install';
-  el.innerHTML = `<button class="card-x" id="install-x" aria-label="Hide">✕</button>
-    <h3>Put this on your home screen</h3>
-    <p class="hint" style="margin-bottom:4px">It then opens full screen like a normal app, and works with no internet.</p>
+  el.innerHTML = `<button class="text" id="install-x">Hide</button><h3>Add to your Home Screen</h3>
     ${isIOS()
-      ? `<ol><li>Tap the <strong>Share</strong> button at the bottom of Safari.</li>
-           <li>Scroll down and tap <strong>Add to Home Screen</strong>.</li>
-           <li>Tap <strong>Add</strong>.</li></ol>
-         <p class="hint" style="margin:10px 0 0">On iPhone this must be done in <strong>Safari</strong>.</p>`
-      : `<ol><li>Tap the <strong>⋮</strong> menu at the top right of Chrome.</li>
-           <li>Tap <strong>Add to Home screen</strong> or <strong>Install app</strong>.</li>
-           <li>Tap <strong>Install</strong>.</li></ol>`}`;
+      ? '<ol><li>In Safari, tap <strong>Share</strong>.</li><li>Tap <strong>Add to Home Screen</strong>.</li></ol>'
+      : '<ol><li>In Chrome, tap <strong>⋮</strong> at the top right.</li><li>Tap <strong>Add to Home screen</strong> or <strong>Install app</strong>.</li></ol>'}`;
   $('install-x').addEventListener('click', () => {
     try { localStorage.setItem('aptrainer.installHidden', '1'); } catch { /* ignore */ }
     el.hidden = true;
@@ -142,61 +140,44 @@ function favourites(n = 4) {
 }
 
 function renderHome() {
-  plan();
-  renderRings($('home-rings'));
-  renderInstallHint();
-  const c = planner.current(plan(), today());
+  const p = plan();
+  const c = planner.current(p, today());
   store.save();
-  $('home-plan').innerHTML = `<h3>${c.finished ? 'Done today' : 'Today’s workout'}: ${esc(c.session.title)}</h3>
-    <p class="hint">${c.session.items.map((it) => esc(it.name)).join(' · ')}</p>
-    <button class="btn ${c.finished ? 'ghost' : 'primary'}" data-goto="plan" style="width:100%">${c.finished ? 'See my program' : `Start · about ${c.session.minutes} min`}</button>`;
-  const setsToday = store.setsOn(today());
-  const streak = store.streakDays();
-  const { sum } = weekNow();
-  $('home-today').innerHTML = `
-    <h3>Today</h3>
-    <p class="big">${setsToday === 0
-      ? 'Nothing logged yet. One set is better than none.'
-      : `${setsToday} set${setsToday === 1 ? '' : 's'} done.`}</p>
-    <p class="hint" style="margin:0">
-      Streak: <strong>${streak} day${streak === 1 ? '' : 's'}</strong>
-      &nbsp;·&nbsp; This week: ${sum.sets} sets over ${sum.days} day${sum.days === 1 ? '' : 's'}
-      ${sum.avgScore != null ? `&nbsp;·&nbsp; Form ${sum.avgScore}/100` : ''}</p>`;
+  $('home-date').textContent = new Date().toLocaleDateString('en', { weekday: 'long', day: 'numeric', month: 'long' });
+  renderInstallHint();
+  renderRings($('home-rings'));
+  const items = c.session.items, left = items.filter((it) => (c.done[it.key] || 0) < it.sets), begun = items.some((it) => c.done[it.key]);
+  const shown = (left.length ? left : items).slice(0, 3), more = (left.length || items.length) - shown.length;
+  $('home-plan').innerHTML = `<h3>${esc(c.session.title)}</h3>
+    <p class="meta">${c.finished ? 'Done for today. Rest well.' : begun ? `${items.length - left.length} of ${items.length} exercises done` : `${items.length} exercises · about ${c.session.minutes} min`}</p>
+    ${c.finished ? '' : `<div class="mini-list">${shown.map((it) => `<div>${badge(planner.entryOf(it).group)}<span>${esc(it.name)}</span><small>${it.sets} × ${range(it)}</small></div>`).join('')}
+      ${more > 0 ? `<div><small>+ ${more} more</small></div>` : ''}</div>`}
+    <button class="btn ${c.finished ? 'tinted' : 'primary'}" data-goto="plan">${c.finished ? 'See my program' : begun ? 'Continue' : 'Start workout'}</button>`;
 
-  $('home-exercises').innerHTML = favourites(4).map(exCard).join('')
-    + `<button class="ex" data-goto="train"><span class="ex-name">All movements →</span>
-        <span class="ex-meta">${COACHED.length} the camera can coach</span></button>`
-    + `<button class="ex" data-goto="log"><span class="ex-name">Log a lift →</span>
-        <span class="ex-meta">weight, reps and sets</span></button>`;
-
-  const recent = store.allEntries().slice(0, 6);
-  $('home-recent').innerHTML = recent.length
-    ? recent.map(entryRow).join('') : '<p class="empty">Your sets will appear here.</p>';
+  $('home-exercises').className = 'group pics';
+  $('home-exercises').innerHTML = favourites(4).map((e) => exRow(e)).join('');
+  const recent = store.allEntries().slice(0, 4);
+  $('home-recent-title').hidden = $('home-recent').hidden = !recent.length;
+  $('home-recent').className = 'group pics';
+  $('home-recent').innerHTML = recent.map(entryRow).join('');
 }
 
-function exCard(e) {
-  return `<button class="ex" data-ex="${esc(e.id)}">
-    <span class="ex-name">${esc(e.name)}</span>
-    <span class="ex-meta">${esc(e.group)} · <span class="ex-view">${esc(VIEW_WORD[e.view] || 'log only')}</span></span>
-  </button>`;
+const range = (it) => `${it.lo}–${it.hi}${it.unit === 's' ? ' s' : ''}`;
+
+function exRow(e) {
+  return `<button class="li exrow" data-ex="${esc(e.id)}">${badge(e.group)}<span class="li-main"><b>${esc(e.name)}</b>
+    <small>${e.cameraCoached ? `Camera: ${esc(VIEW_WORD[e.view].toLowerCase())}` : 'Log by hand'}</small></span>${icon('chevron')}</button>`;
 }
 
 const scoreClass = (n) => (n >= 80 ? 'good' : n >= 65 ? 'ok' : 'poor');
+const groupOf = (name) => BY_NAME[String(name).toLowerCase()]?.group || 'Other';
 
 function entryRow(e) {
-  if (e.kind === 'lift') {
-    const w = e.weight ? `${e.weight} ${esc(e.unit || 'kg')}` : 'bodyweight';
-    return `<div class="item"><div class="item-main">
-        <div class="item-title">${esc(e.name)}</div>
-        <div class="item-sub">${esc(e.date)} · ${w} × ${esc(e.reps)} × ${esc(e.sets)} set${e.sets === 1 ? '' : 's'}${e.note ? ` · ${esc(e.note)}` : ''}</div>
-      </div><div class="item-right"><span class="pill ok">logged</span></div></div>`;
-  }
-  const detail = e.holdSec ? `${e.holdSec}s hold` : `${e.weight ? `${e.weight} ${e.unit} × ` : ''}${e.reps} rep${e.reps === 1 ? '' : 's'}`;
-  return `<div class="item"><div class="item-main">
-      <div class="item-title">${esc(e.name)}</div>
-      <div class="item-sub">${esc(e.date)} · ${detail} · camera</div>
-    </div><div class="item-right">${e.avgScore != null
-      ? `<span class="pill ${scoreClass(e.avgScore)}">${e.avgScore}</span>` : ''}</div></div>`;
+  const load = e.weight ? `${e.weight} ${e.unit || 'kg'} × ` : '';
+  const what = e.kind === 'lift' ? `${load}${e.reps}${e.sets > 1 ? ` × ${e.sets} sets` : load ? '' : ' reps'}`
+    : e.holdSec ? `${e.holdSec} s` : `${load}${e.reps}${load ? '' : ' reps'}`;
+  return `<div class="li">${badge(groupOf(e.name))}<span class="li-main"><b>${esc(e.name)}</b><small>${niceDate(e.date)} · ${esc(what)}</small></span>
+    ${e.kind !== 'lift' && e.avgScore != null ? `<span class="pill ${scoreClass(e.avgScore)}">${e.avgScore}</span>` : ''}</div>`;
 }
 
 /* ===================== choosing an exercise ===================== */
@@ -204,7 +185,7 @@ function entryRow(e) {
 const FILTERS = [
   ['all', 'All'], ['Legs', 'Legs'], ['Hinge', 'Hinge'], ['Glutes', 'Glutes'],
   ['Chest', 'Chest'], ['Back', 'Back'], ['Shoulders', 'Shoulders'], ['Arms', 'Arms'],
-  ['Power', 'Power'], ['Core', 'Core'], ['Carry', 'Carry'], ['Other', 'Log only'],
+  ['Power', 'Power'], ['Core', 'Core'], ['Carry', 'Carry'], ['Other', 'Other'],
 ];
 
 function renderChoose() {
@@ -213,25 +194,18 @@ function renderChoose() {
   const q = $('ex-search').value;
   let list = search(q);
   if (session.filter !== 'all') list = list.filter((e) => e.group === session.filter);
-  $('train-exercises').innerHTML = list.length
-    ? list.map((e) => `<button class="exrow ${e.cameraCoached ? '' : 'logonly'}" data-ex="${esc(e.id)}">
-        <span class="exrow-main">
-          <span class="exrow-name">${esc(e.name)}</span>
-          <span class="exrow-meta">${esc(e.group)}${e.cameraCoached
-            ? ` · ${esc(e.pattern.name)}` : ' · log only, with written advice'}</span>
-        </span>
-        <span class="exrow-view">${e.cameraCoached ? esc(VIEW_WORD[e.view]) : '✎'}</span>
-      </button>`).join('')
-    : `<p class="empty">Nothing matches “${esc(q)}”. Log it by hand in the Log tab — it still counts.</p>`;
+  $('train-exercises').className = 'group pics';
+  $('train-exercises').innerHTML = list.length ? list.map((e) => exRow(e)).join('')
+    : `<p class="empty">Nothing matches “${esc(q)}”. You can still log it by hand.</p>`;
 }
 
-function chooseExercise(id) {
+function chooseExercise(id, again = false) {
   const e = BY_ID[id];
   if (!e) return;
-  session.entry = e;
   // Not location.hash: that would fire a second render and jump back to the list.
-  if (location.hash !== '#train') history.pushState(null, '', '#train');
+  if (!again) history.pushState(null, '', '#train');
   show('train');
+  session.entry = e;
 
   $('setup-name').textContent = e.name;
   $('setup-status').textContent = '';
@@ -239,59 +213,58 @@ function chooseExercise(id) {
 
   const a = adviceFor(e);
   session.weight = a.weight ?? null;
+  const goal = a.seconds ? `Hold for ${a.seconds} seconds` : `${a.target.lo}–${a.target.hi} reps${a.target.rir ? `, stop with ${a.target.rir} left in you` : ', as many as you can with good form'}`;
   $('setup-load').hidden = false;
-  $('setup-load').innerHTML = `<h3>${a.seconds ? 'Hold for' : a.weight == null ? 'First time' : 'Suggested weight'}: <span class="act-${a.action}">${esc(loadText(a))}</span></h3>
-    <p class="big">${a.seconds ? '' : `${a.target.lo}–${a.target.hi} reps, ${a.target.rir ? `stop with about ${a.target.rir} left in you.` : 'as many as you can with good form.'}`}</p>
-    <p class="hint">${esc(a.why)}</p>${a.seconds || !e.cameraCoached ? '' : weightField('setup-weight', a.weight)}`;
+  $('setup-load').innerHTML = `<h3>${esc(goal)}</h3><p class="hint">${esc(a.why)}</p>${a.seconds || !e.cameraCoached ? '' : weightField('setup-weight', a.weight)}`;
 
-  if (!e.cameraCoached) {
-    $('setup-pattern').textContent = 'The camera cannot judge this one honestly.';
+  const cam = e.cameraCoached;
+  document.querySelector('.shotcard').hidden = false;
+  $('setup-diagram').hidden = !cam;
+  $('setup-tips').hidden = !cam;
+  $('setup-tips').open = $('setup-note').open = false;
+  $('setup-rec').hidden = !cam || !Recorder.supported();
+  $('setup-pattern').textContent = e.group === 'Other' ? '' : e.group;
+  $('setup-brief').innerHTML = briefHTML(e);
+  if (!cam) {
     $('setup-viewname').textContent = 'Log this one by hand';
-    $('setup-text').textContent = 'Either you are lying down, supported by a machine, or the weight hides the joints I would need to measure. Rather than guess, here is the technique that matters.';
-    $('setup-diagram').innerHTML = '';
-    $('setup-why').textContent = '';
-    $('setup-brief').innerHTML = briefHTML(e, true);
+    $('setup-text').textContent = 'The camera cannot see enough here to judge it honestly, so I will not guess.';
     $('setup-note').hidden = true;
-    $('setup-start').textContent = 'Log a set instead';
-    $('setup-rec').hidden = true;
+    $('setup-start').textContent = 'Log a set';
     trainStep('setup');
     return;
   }
 
   const c = e.pattern.camera;
-  $('setup-pattern').textContent = `${e.pattern.name} · ${e.group}`;
-  $('setup-viewname').textContent = `Stand ${e.view === 'side' ? 'side-on' : e.view === 'front' ? 'facing the phone' : 'with your back to the phone'}`;
+  $('setup-viewname').textContent = e.view === 'side' ? 'Stand side-on' : e.view === 'front' ? 'Face the phone' : 'Turn your back to the phone';
   const own = e.view === c.best ? c : CAM[e.view];   // some exercises need a different view from the rest of their family
-  $('setup-text').textContent = own.where;
-  $('setup-diagram').innerHTML = diagram(e.view);
+  $('setup-text').textContent = own.where.replace(/^(Stand side-on|Face the phone|Face away from the phone)\.\s*/, '');
+  $('setup-diagram').innerHTML = shotPicture(e.view);
   $('setup-why').textContent = own.why;
-  $('setup-brief').innerHTML = briefHTML(e, false);
   const notes = [e.note, e.pattern.realVideo ? null : 'This movement was only tested on photos of real people, not video. Expect some wrong calls, and trust your own feeling first.'].filter(Boolean);
-  if (notes.length) { $('setup-note').hidden = false; $('setup-note').innerHTML = `<strong>Worth knowing.</strong> ${notes.map((n) => `<p style="margin:6px 0 0">${esc(n)}</p>`).join('')}`; }
-  else $('setup-note').hidden = true;
+  $('setup-note').hidden = !notes.length;
+  $('setup-note').innerHTML = `<summary>Good to know</summary>${notes.map((n) => `<p>${esc(n)}</p>`).join('')}`;
   $('setup-start').textContent = 'Start camera';
-  $('setup-rec').hidden = !Recorder.supported();
   $('rec-auto').checked = !!store.settings().recordAuto;
   trainStep('setup');
 }
 
-function briefHTML(e, logOnly) {
+function briefHTML(e) {
   const quads = plan().profile.legs === 'quads' ? { squat: ['For more quads: heels on small plates or lifting shoes, chest tall, knees forward over your toes.'], lunge: ['For more quads: stay upright, take a shorter step and let the front knee travel forward.'],
     deadlift: [/trap/i.test(e.name) ? 'For more legs: start with your hips a little lower and your chest up, then push the floor away.' : 'A deadlift is always mostly hips and back. For more legs, use the trap bar.'] }[e.patternId] || [] : [];
   const points = [...quads, ...(e.pattern?.brief || []), ...e.tips];
-  if (!points.length) return '<h3>Technique</h3><p class="hint" style="margin:0">No specific notes for this one.</p>';
+  if (!points.length) return '<h3>How to do it well</h3><p class="hint">No special notes for this one.</p>';
   const watching = e.cameraCoached
     ? checksFor(e, e.view).filter((c) => c.severity !== 'tip').map((c) => c.cue)
     : [];
-  return `<h3>How to do it well</h3>
-    <ol class="brief">${points.map((t) => `<li>${esc(t)}</li>`).join('')}</ol>
-    ${watching.length ? `<p class="hint" style="margin:12px 0 0"><strong>I will be watching for:</strong> ${
-      watching.map((w) => esc(w.toLowerCase())).join(' · ')}</p>` : ''}
-    ${logOnly ? '' : ''}`;
+  return `<h3>How to do it well</h3><ol class="brief">${points.map((t) => `<li><span>${esc(t)}</span></li>`).join('')}</ol>
+    ${watching.length ? `<p class="hint watch"><strong>I will watch for:</strong> ${watching.map((w) => esc(w.toLowerCase())).join(' · ')}</p>` : ''}`;
 }
 
 function trainStep(step) {
   for (const s of ['choose', 'setup', 'live', 'result']) $(`train-${s}`).hidden = s !== step;
+  session.step = step;
+  document.body.classList.toggle('flow', step !== 'choose');   // one thing at a time: no tab bar during a set
+  window.scrollTo(0, 0);
   if (step === 'choose') renderChoose();
 }
 
@@ -395,7 +368,7 @@ function loop() {
   const chip = $('hud-view');
   const wrongView = state.guidance && state.guidance.level === 'view';
   chip.textContent = state.view && state.view !== 'unclear'
-    ? `${VIEW_WORD[state.view] || state.view}${wrongView ? ' ✕' : ' ✓'}` : 'finding you…';
+    ? `${VIEW_WORD[state.view] || state.view}${wrongView ? ' ✕' : ' ✓'}` : 'Finding you…';
   chip.classList.toggle('bad', !!wrongView);
 
   const g = $('hud-guidance');
@@ -455,7 +428,7 @@ function paint(ctx, w, h, video, state, picture) {
   const Y = (ny) => oy + ny * vh * scale;
   const worst = state.activeFaults[0];
   const colour = !state.ok ? 'rgba(255,255,255,.45)'
-    : worst?.severity === 'danger' ? '#ff5c5c' : worst ? '#ffb020' : '#38e07b';
+    : worst?.severity === 'danger' ? '#ff453a' : worst ? '#ff9f0a' : '#30d158';
   const size = w / 410;
   const seen = (p) => p && (p.visibility ?? 1) >= 0.4;
 
@@ -525,8 +498,8 @@ function showVideo() {
   if (!session.video) return;
   const mb = (session.video.file.size / 1e6).toFixed(1);
   box.innerHTML = `<h3>Your video</h3><video controls playsinline preload="metadata" src="${session.video.url}"></video>
-    <button class="btn primary" id="video-save" style="width:100%;margin-top:10px">Save to my phone · ${mb} MB</button>
-    <p class="hint" id="video-help" style="margin:10px 0 0">${isIOS() ? 'In the list that opens, tap <strong>Save Video</strong>. It goes to Photos.' : 'It is saved in Downloads and shows up in your Gallery.'}</p>`;
+    <button class="btn tinted" id="video-save">Save to my phone · ${mb} MB</button>
+    <p class="hint" id="video-help">${isIOS() ? 'In the list that opens, tap <strong>Save Video</strong>. It goes to Photos.' : 'It is saved in Downloads and shows up in your Gallery.'}</p>`;
 }
 
 async function keepVideo() {
@@ -588,56 +561,36 @@ function showResult() {
   const hold = e.pattern.type === 'hold';
   const main = hold ? `${sum.holdSec}` : `${sum.reps}`;
 
-  $('result-head').innerHTML = `
-    <div class="result-split">
-      <div><div class="result-big">${esc(main)}</div><div class="result-label">${hold ? 'seconds held' : 'reps'}</div></div>
-      <div><div class="result-big">${sum.avgScore == null ? '—' : esc(sum.avgScore)}</div>
-           <div class="result-label">form score</div></div>
-    </div>
-    <p class="hint" style="margin-top:12px">${esc(e.name)}${sum.view ? ` · filmed ${esc((VIEW_WORD[sum.view] || sum.view).toLowerCase())}` : ''}</p>`;
+  $('result-name').textContent = e.name;
+  $('result-head').innerHTML = `<div><div class="result-big">${esc(main)}</div><div class="result-label">${hold ? 'seconds' : `rep${sum.reps === 1 ? '' : 's'}`}</div></div>
+    <div>${charts.gauge(sum.avgScore, 'form score', scoreClass(sum.avgScore))}</div>`;
 
   session.rir = null;
   $('result-load').innerHTML = hold ? '' : `<h3>Check the numbers</h3>
-    <label for="result-repcount">Reps <span class="opt">change it if I counted wrong</span></label>
-    <input type="number" id="result-repcount" inputmode="numeric" min="0" step="1" value="${sum.reps}">${weightField('result-weight', session.weight)}
-    <p class="lab">How many more reps could you have done?</p>
-    <div class="rir" id="result-rir">${['0', '1', '2', '3', '4+'].map((t, i) => `<button type="button" class="chip" data-rir="${i}">${t}</button>`).join('')}</div>
-    <p class="hint" style="margin:10px 0 0">I use both to pick your next weight.</p>`;
+    ${stepper('result-repcount', 'reps', sum.reps, 1)}${weightField('result-weight', session.weight)}
+    <p class="lab">How many more could you have done?</p>
+    <div class="seg" id="result-rir">${['0', '1', '2', '3', '4+'].map((t, i) => `<button type="button" class="chip" data-rir="${i}" aria-pressed="false">${t}</button>`).join('')}</div>`;
   $('result-load').hidden = hold;
-  $('result-posture').innerHTML = `<h3>Posture score</h3>${postureBars(sum.posture)}
-    ${e.pattern.realVideo ? '' : '<p class="hint" style="margin:10px 0 0">Still learning: this movement was only tested on photos of real people, not video. Trust your own feeling first.</p>'}`;
+  $('result-posture').innerHTML = `<h3>Posture</h3><div>${postureBars(sum.posture)}</div>
+    ${e.pattern.realVideo ? '' : '<p class="hint">Still learning: this movement was only tested on photos of real people, not video. Trust your own feeling first.</p>'}`;
   $('result-posture').hidden = sum.avgScore == null;
   $('result-quad').hidden = sum.quad == null;
   $('result-quad').innerHTML = sum.quad == null ? '' : quadCard(sum.quad);
 
+  // Problem and fix together, worst first, never more than three at once.
   const advice = session.analyzer.coaching();
   $('result-faults').innerHTML = advice.length
-    ? `<h3>What went wrong</h3>${advice.map((f) =>
-        `<div class="fault-item sev-${f.severity}"><span class="fault-n">${esc(f.count)}${f.unit || '×'}</span>
-         <span><strong>${esc(f.cue)}</strong>${f.severity === 'danger'
-           ? ' <span class="tag-danger">stop and fix</span>' : ''}</span></div>`).join('')}`
-    : `<h3>What went wrong</h3><p class="hint" style="margin:0">Nothing flagged. ${
-        hold ? 'You held the line.' : 'Every rep was clean.'}</p>`;
+    ? `<h3>Work on this next</h3><div>${advice.slice(0, 3).map((f) =>
+        `<div class="fault-item sev-${f.severity}"><div class="fault-top"><strong>${esc(f.cue)}</strong>${f.severity === 'danger' ? '<span class="tag-danger">Stop and fix</span>' : ''}<span class="fault-n">${esc(f.count)}${f.unit || '×'}</span></div>
+         <p>${esc(f.fix || '')}</p>${f.approximate ? '<p class="approx">An estimate from your head and shoulders. A camera cannot see your spine.</p>' : ''}</div>`).join('')}</div>`
+    : !hold && !sum.repLog.length ? '<h3>No full reps seen</h3><p class="hint">Check that your whole body was in the picture. You can still type your reps below.</p>'
+    : `<h3>Clean set</h3><p class="hint">${hold ? 'You held the line. Next time add ten seconds, or add weight.' : 'Nothing to fix. Next time add a rep, or add weight.'}</p>`;
 
-  $('result-advice').innerHTML = advice.length
-    ? `<h3>How to fix it next set</h3>${advice.slice(0, 3).map((f, i) =>
-        `<div class="advice"><div class="advice-n">${i + 1}</div><div>
-          <div class="advice-head">${esc(f.cue)}</div>
-          <p class="advice-body">${esc(f.fix || '')}</p>
-          ${f.approximate ? '<p class="advice-approx">This one is an estimate from your head and shoulder position — a camera cannot see your spine. Treat it as a nudge.</p>' : ''}
-        </div></div>`).join('')}`
-    : `<h3>Next set</h3><p class="hint" style="margin:0">${hold
-        ? 'Add ten seconds, or add load.'
-        : 'Add a rep, or add weight. You have earned it.'}</p>`;
-
-  $('result-reps').hidden = !hold && !sum.repLog.length;
+  $('result-reps').hidden = hold ? sum.avgScore == null : !sum.repLog.length;
   $('result-reps').innerHTML = hold
-    ? `<h3>Hold quality</h3><p class="hint" style="margin:0">You held good alignment for ${
-        sum.avgScore == null ? 'an unknown share' : `${sum.avgScore}%`} of the time.</p>`
-    : `<h3>Rep by rep</h3>` + (sum.repLog.length
-        ? `<div class="repdots">${sum.repLog.map((r, i) =>
-            `<span class="repdot ${scoreClass(r.score)}" title="Rep ${i + 1}: ${r.score}/100">${r.score}</span>`).join('')}</div>`
-        : '<p class="hint" style="margin:0">No complete reps recorded.</p>');
+    ? `<h3>Hold quality</h3><p class="hint">Good position for ${sum.avgScore}% of the time.</p>`
+    : `<h3>Rep by rep</h3><div class="repdots">${sum.repLog.map((r, i) =>
+        `<span class="repdot ${scoreClass(r.score)}" role="img" aria-label="Rep ${i + 1}: ${r.score} of 100">${r.score}</span>`).join('')}</div>`;
 
   const check = () => {
     const nothing = hold ? sum.holdSec < 3 : !(parseInt($('result-repcount').value, 10) > 0);
@@ -656,9 +609,10 @@ function saveSet(again) {
   if ($('result-repcount')) sum.reps = Math.min(500, Math.max(0, parseInt($('result-repcount').value, 10) || 0));
   store.addSession(sum);
   markDone(session.entry.id, 1);
-  toast(`Saved — ${sum.name}`);
+  toast('Set saved');
   dropVideo();
-  if (again) chooseExercise(session.entry.id);
+  if (again) chooseExercise(session.entry.id, true);
+  else if (location.hash === '#train') { session.step = 'choose'; history.replaceState(null, '', planItem(session.entry.id) ? '#plan' : '#home'); route(); }
   else location.hash = planItem(session.entry.id) ? '#plan' : '#home';
 }
 
@@ -667,9 +621,9 @@ function saveSet(again) {
 const QUAD_AT = 8;
 function quadCard(q) {
   const wants = plan().profile.legs === 'quads';
-  return `<h3>Quads or hips?</h3><p class="big" style="margin:0 0 6px">${q >= QUAD_AT ? 'Quad-led' : q <= -QUAD_AT ? 'Hip-led' : 'Shared between quads and hips'}</p>
-    <p class="hint" style="margin:0">At the bottom your shin leaned ${q >= 0 ? `${q}° more` : `${-q}° less`} than your back. ${QUAD_AT}° more or above means the quads lead.${wants && q < QUAD_AT
-    ? ' To get there: raise your heels on small plates or wear lifting shoes, keep your chest tall, and let your knees travel forward over your toes.' : ''}</p>`;
+  return `<h3>${q >= QUAD_AT ? 'Quads led' : q <= -QUAD_AT ? 'Hips led' : 'Quads and hips shared the work'}</h3>
+    <p class="hint">At the bottom your shin leaned ${q >= 0 ? `${q}° more` : `${-q}° less`} than your back. From ${QUAD_AT}° more, the quads lead.${wants && q < QUAD_AT
+    ? ' To get there: heels on small plates or lifting shoes, chest tall, knees forward over your toes.' : ''}</p>`;
 }
 
 /* ===================== posture ===================== */
@@ -679,11 +633,10 @@ const word = (n) => (n >= 90 ? 'Excellent' : n >= 80 ? 'Good' : n >= 65 ? 'Fair'
 function postureBars(p, before = {}) {
   return Object.entries(AREAS).map(([a, label]) => {
     const v = p[a];
-    if (v == null) return `<div class="pbar off"><span>${esc(label)}</span><span class="pnone">not visible from this angle</span></div>`;
-    const d = before[a] == null ? '' : v - before[a];
-    const trend = d === '' ? '' : d > 1 ? ` ▲ ${d}` : d < -1 ? ` ▼ ${-d}` : ' =';
-    return `<div class="pbar"><span>${esc(label)}</span><b class="${scoreClass(v)}">${v}<small>${trend}</small></b>
-      <div class="ptrack"><i class="${scoreClass(v)}" style="width:${Math.max(3, v)}%"></i></div><em>${word(v)}</em></div>`;
+    if (v == null) return `<div class="pbar off"><span>${esc(label)}</span><span class="pnone">not visible from here</span></div>`;
+    const d = before[a] == null ? 0 : v - before[a];
+    return `<div class="pbar"><span>${esc(label)}</span><span><small>${d > 1 ? `▲ ${d}  ` : d < -1 ? `▼ ${-d}  ` : ''}${word(v)}</small> <b>${v}</b></span>
+      <div class="ptrack"><i class="${scoreClass(v)}" style="width:${Math.max(3, v)}%"></i></div></div>`;
   }).join('');
 }
 
@@ -714,17 +667,23 @@ function adviceFor(e) {
   const db = store.load(), unit = store.settings().unit || 'kg';
   return { target, ...(target.unit === 's' ? planner.suggestHold(db, e, target) : planner.nextSet(db, e, target, today(), unit)) };
 }
-const ICON = { up: '▲', down: '▼', hold: '=', start: '★' };
 function loadText(a) {
   if (a.seconds) return `${a.seconds} seconds`;
   if (a.weight == null) return 'choose a weight';
   return a.weight === 0 ? 'bodyweight' : `${a.weight} ${a.unit}`;
 }
-function weightField(id, value) {
-  const u = store.settings().unit || 'kg';
-  return `<label for="${id}">Weight (${u}) <span class="opt">0 = bodyweight. Dumbbells: the weight of one.</span></label>
-    <input type="number" id="${id}" inputmode="decimal" min="0" step="any" value="${value == null ? '' : esc(value)}" placeholder="type your weight">`;
+/* A number with big − and + buttons: easier than a keyboard with chalk on your hands. */
+function stepper(id, label, value, step) {
+  return `<div class="stepper"><button type="button" data-step="${-step}" data-for="${id}" aria-label="Less">${icon('minus')}</button>
+    <label for="${id}"><input type="number" id="${id}" inputmode="decimal" min="0" step="any" value="${value == null ? '' : esc(value)}" placeholder="–">${label}</label>
+    <button type="button" data-step="${step}" data-for="${id}" aria-label="More">${icon('plus')}</button></div>`;
 }
+function weightField(id, value) {
+  const u = unitNow();
+  const e = session.entry;
+  return stepper(id, /dumbbell/i.test(e.name) ? `${u}, one dumbbell` : planner.isBodyweight(e) ? `${u} extra, 0 = just you` : u, value, u === 'lb' ? 5 : 2.5);
+}
+
 function readWeight(id) {
   const v = parseFloat($(id).value);
   return isFinite(v) && v >= 0 ? v : null;
@@ -732,14 +691,13 @@ function readWeight(id) {
 
 function sessionRows(c) {
   return c.session.items.map((it) => {
-    const e = planner.entryOf(it), a = adviceFor(e), n = c.done[it.key] || 0;
-    return `<div class="prow ${n >= it.sets ? 'done' : ''}">
-      <button class="prow-go" data-ex="${esc(it.id)}">
-        <span class="exrow-name">${esc(it.name)}</span>
-        <span class="prow-load"><i class="act-${a.action}">${ICON[a.action]}</i> ${esc(loadText(a))} · ${it.sets} × ${it.lo}–${it.hi}${it.unit === 's' ? ' s' : ''}</span>
-        <span class="exrow-meta">${it.pair ? `Do it back to back with ${esc(it.pair)}, then rest. ` : ''}${esc(a.why)} Rest ${it.rest >= 120 ? `${it.rest / 60} min` : `${it.rest} s`}.</span>
-      </button>
-      <span class="prow-side"><b>${n}/${it.sets}</b>${it.target ? '<small class="pill good">my target</small>' : `<button class="mini" data-swap="${esc(it.key)}" aria-label="Swap ${esc(it.name)} for another exercise">Swap</button>`}</span></div>`;
+    const e = planner.entryOf(it), a = adviceFor(e), n = c.done[it.key] || 0, done = n >= it.sets;
+    const load = a.seconds ? `${it.sets} × ${a.seconds} s` : `${a.weight == null ? '' : `<span class="act-${a.action}">${esc(loadText(a))}</span> · `}${it.sets} × ${range(it)}`;
+    return `<div class="prow ${done ? 'done' : ''}">
+      <button class="li prow-go" data-ex="${esc(it.id)}">${done ? `<span class="badge">${icon('check')}</span>` : badge(e.group)}
+        <span class="li-main"><b>${esc(it.name)}</b><small>${load}</small>${it.pair ? `<small>Take turns with ${esc(c.session.items.findIndex((x) => x.name === it.pair) > c.session.items.indexOf(it) ? 'the next one' : 'the one above')}</small>` : ''}</span>
+        ${n && !done ? `<span class="count-pill">${n}/${it.sets}</span>` : ''}</button>
+      ${it.target ? '<span class="star" role="img" aria-label="My priority">★</span>' : `<button class="swap" data-swap="${esc(it.key)}" aria-label="Swap ${esc(it.name)} for another exercise">${icon('swap')}</button>`}</div>`;
   }).join('');
 }
 
@@ -748,20 +706,20 @@ function renderPlan() {
   store.save();
   renderTarget($('plan-target'));
   $('plan-goal').textContent = `${g.labels} · ${p.profile.days} days a week`;
-  $('plan-today').innerHTML = `<h3>${c.finished ? 'Done today' : 'Today'}: ${esc(c.session.title)}</h3>
-    <p class="hint">About ${c.session.minutes} minutes. Warm up first with 2–3 lighter sets of the first lift.</p>
-    ${sessionRows(c)}
-    ${c.finished ? '<p class="status ok" style="margin:12px 0 0">Finished. Rest well.</p>' : '<button class="btn primary" id="plan-finish" style="width:100%;margin-top:14px">Finish workout</button>'}`;
+  $('plan-today').innerHTML = `<h2 class="sec">${esc(c.session.title)} <span>${c.finished ? 'done' : `about ${c.session.minutes} min`}</span></h2>
+    <div class="group pics">${sessionRows(c)}</div>
+    ${c.finished ? '<p class="foot">Finished for today. Rest well.</p>' : '<p class="foot">Warm up with 2–3 lighter sets of the first lift.</p><div class="pad"><button class="btn primary" id="plan-finish">Finish workout</button></div>'}`;
   const done = store.cardioThisWeek();
-  $('plan-cardio').innerHTML = `<h3>Cardio this week: ${done} of 150 min</h3>
-    <p class="hint">${c.session.cardio ? `Today: ${c.session.cardio} minutes. ` : ''}Brisk walking, cycling or rowing all count. You should be able to talk but not sing.</p>
-    <div class="row" style="margin:0">${[10, 20, 30].map((m) => `<button class="btn ghost" data-cardio="${m}">+${m} min</button>`).join('')}</div>`;
+  $('plan-cardio').innerHTML = `<h2 class="sec">Cardio <span>${done} of 150 min this week</span></h2>
+    <div class="card"><div class="ptrack"><i class="good" style="width:${Math.min(100, done / 1.5)}%"></i></div>
+    <div class="pills">${[10, 20, 30].map((m) => `<button class="btn tinted" data-cardio="${m}">+${m} min</button>`).join('')}</div></div>
+    <p class="foot">Brisk walking, cycling or rowing. You should be able to talk but not sing.</p>`;
   const sets = planner.weeklySets(c.week);
-  $('plan-week').innerHTML = `<h3>My week</h3><p class="hint">${esc(g.why)}</p>${proteinLine(p.profile)}
-    ${c.week.map((d, i) => `<details ${i === c.idx ? 'class="now"' : ''}><summary>${esc(d.title)} <span class="opt">${d.minutes} min</span></summary>
-      <ul>${d.items.map((it) => `<li>${esc(it.name)} — ${it.sets} × ${it.lo}–${it.hi}${it.unit === 's' ? ' s' : ''}</li>`).join('')}${d.cardio ? `<li>Cardio — ${d.cardio} min</li>` : ''}</ul></details>`).join('')}
-    <p class="hint" style="margin:12px 0 0"><strong>Sets per muscle each week:</strong> ${Object.entries(sets).map(([m, n]) => `${m} ${Math.round(n)}`).join(' · ')}</p>
-    <p class="hint" style="margin:8px 0 0">The big lifts stay the same so you can see progress. Smaller ones change every four weeks.</p>`;
+  $('plan-week').innerHTML = `<h2 class="sec">My week</h2><div class="group">
+    ${c.week.map((d, i) => `<details class="li-more ${i === c.idx ? 'now' : ''}"><summary><b>${esc(d.title)}</b><small>${d.minutes} min</small></summary>
+      <ul>${d.items.map((it) => `<li>${esc(it.name)} — ${it.sets} × ${range(it)}</li>`).join('')}${d.cardio ? `<li>Cardio — ${d.cardio} min</li>` : ''}</ul></details>`).join('')}
+    <details class="li-more"><summary>Why this program</summary><p>${esc(g.why)}</p><p>The big lifts stay the same so you can see progress. Smaller ones change every four weeks.</p>
+      <p>Sets per muscle each week: ${Object.entries(sets).map(([m, n]) => `${m} ${Math.round(n)}`).join(', ')}.</p></details></div>${proteinLine(p.profile)}`;
   $('pf-goal').innerHTML = Object.entries(planner.GOALS).map(([k, v]) => `<option value="${k}">${esc(v.label)}</option>`).join('');
   $('pf-second').innerHTML = `<option value="">None</option>${$('pf-goal').innerHTML}`;
   $('pf-second').value = p.profile.second || '';
@@ -769,12 +727,12 @@ function renderPlan() {
   $('pf-legs').innerHTML = Object.entries(planner.LEGS).map(([k, l]) => `<option value="${k}">${l}</option>`).join('');
   $('pf-legs').value = p.profile.legs || 'balanced';
   fillTargetForm(p.profile.target);
-  $('pf-days').innerHTML = [2, 3, 4, 5, 6].map((n) => `<option>${n}</option>`).join('');
-  $('pf-minutes').innerHTML = [30, 45, 60, 75, 90].map((n) => `<option>${n}</option>`).join('');
+  $('pf-days').innerHTML = [2, 3, 4, 5, 6].map((n) => `<option value="${n}">${n} days</option>`).join('');
+  $('pf-minutes').innerHTML = [30, 45, 60, 75, 90].map((n) => `<option value="${n}">${n} min</option>`).join('');
   $('pf-goal').value = p.profile.goal; $('pf-days').value = p.profile.days;
   $('pf-minutes').value = p.profile.minutes; $('pf-equip').value = p.profile.equip;
   $('pf-avoid').innerHTML = Object.entries(planner.AVOID).map(([k, l]) =>
-    `<label class="switch"><input type="checkbox" value="${k}" ${p.profile.avoid.includes(k) ? 'checked' : ''}><span>${l}</span></label>`).join('');
+    `<label class="li"><span>${l}</span><input type="checkbox" class="toggle" value="${k}" ${p.profile.avoid.includes(k) ? 'checked' : ''}></label>`).join('');
 }
 
 const TARGET_LABEL = { lift: 'Weight', reps: 'Reps in one set', hold: 'Seconds', weight: 'Body weight' };
@@ -806,9 +764,9 @@ function readTarget() {
   if (type === 'weight') return { ...t, kg: planner.toKg(v, unitNow()) };
   const e = BY_NAME[$('pf-ex').value.trim().toLowerCase()];
   if (!e || e.name === 'Other') return 'Choose the exercise from the list.';
-  if (type === 'improve') return e.pattern?.type === 'hold' ? 'For a hold, choose “Hold for a certain time”.' : { type, by: null, name: e.name };
+  if (type === 'improve') return e.pattern?.type === 'hold' ? 'For a hold, choose “Hold for a time”.' : { type, by: null, name: e.name };
   if (type === 'hold' && e.pattern?.type !== 'hold') return `${e.name} is not a hold. Choose a plank or a carry, or change the target type.`;
-  if (type !== 'hold' && e.pattern?.type === 'hold') return `${e.name} is measured in time. Change the target type to “Hold for a certain time”.`;
+  if (type !== 'hold' && e.pattern?.type === 'hold') return `${e.name} is measured in time. Change the target to “Hold for a time”.`;
   return { ...t, name: e.name, ...(type === 'lift' ? { kg: planner.toKg(v, unitNow()) } : type === 'reps' ? { reps: Math.round(v) } : { seconds: Math.round(v) }) };
 }
 
@@ -816,14 +774,14 @@ function readTarget() {
 function proteinLine(profile) {
   if (![profile.goal, profile.second].some((g) => ['recomp', 'fatloss'].includes(g))) return '';
   const kg = (store.load().body || []).filter((b) => b.kg).sort((a, b) => (a.date < b.date ? 1 : -1))[0]?.kg;
-  return `<p class="hint"><strong>Protein:</strong> ${kg ? `about ${Math.round(kg * 1.9 / 5) * 5} g a day at your weight` : 'about 1.9 g a day for every kg you weigh. Save your weight in Results and I will work it out'}. Have kidney problems? Ask your doctor first.</p>`;
+  return `<p class="foot"><strong>Protein:</strong> ${kg ? `about ${Math.round(kg * 1.9 / 5) * 5} g a day at your weight` : 'about 1.9 g a day for every kg you weigh. Save your weight in Results and I will work it out'}. Have kidney problems? Ask your doctor first.</p>`;
 }
 
 function submitPlan(ev) {
   ev.preventDefault();
   const db = store.load();
   const target = readTarget();
-  if (typeof target === 'string') { $('pf-error').textContent = target; return; }
+  if (typeof target === 'string') { $('pf-error').textContent = target; $('sheet-goal').scrollTo(0, 0); return; }
   $('pf-error').textContent = '';
   if (target) {
     // Progress is counted from where you are today, unless the target is unchanged.
@@ -836,7 +794,7 @@ function submitPlan(ev) {
     focus: [...document.querySelectorAll('#pf-focus .on')].map((x) => x.dataset.focus),
     days: +$('pf-days').value, minutes: +$('pf-minutes').value, equip: $('pf-equip').value,
     avoid: [...document.querySelectorAll('#pf-avoid input:checked')].map((x) => x.value) }, today());
-  syncTargets(db.plan); store.save(); renderPlan(); window.scrollTo(0, 0);
+  syncTargets(db.plan); store.save(); $('sheet-goal').close(); renderPlan(); window.scrollTo(0, 0);
   toast('Your new program is ready');
 }
 
@@ -849,16 +807,16 @@ function renderTarget(el) {
   if (t.type === 'improve') {
     const body = planner.isBodyweight(BY_NAME[t.name.toLowerCase()]), hv = planner.heavyBest(store.load(), t.name);
     const val = (v) => (v == null ? 'not tested yet' : body ? `${v} reps` : `${inUnit(v)} ${unitNow()} for one rep (estimate)`);
-    el.innerHTML = `<h3>My priority: ${esc(t.name)}</h3><p class="big" style="margin:0 0 4px">Best lately: ${esc(val(st.now))}${hv ? ` · heaviest +${inUnit(hv.kg)} ${unitNow()} × ${hv.reps}` : ''}</p><p class="hint" style="margin:0">${esc(st.text)}</p>`;
+    el.innerHTML = `<p class="eyebrow">My priority</p><h3>${esc(t.name)}: ${esc(val(st.now))}</h3>${hv ? `<p>Heaviest: +${inUnit(hv.kg)} ${unitNow()} × ${hv.reps}</p>` : ''}<p class="hint">${esc(st.text)}</p>`;
     return;
   }
   const show = (v) => (v == null ? '–' : t.type === 'reps' ? `${v} reps` : t.type === 'hold' ? `${v} s` : `${inUnit(v)} ${unitNow()}`);
   const what = t.type === 'weight' ? `Body weight ${show(t.kg)}` : `${t.name}: ${show(st.goal)}`;
   const warn = planner.targetWarning(store.load(), t, today());
-  el.innerHTML = `<h3>My target: ${esc(what)}${t.by ? ` <span class="opt">by ${esc(t.by)}</span>` : ''}</h3>
+  el.innerHTML = `<p class="eyebrow">My target${t.by ? ` by ${niceDate(t.by)}` : ''}</p><h3>${esc(what)}</h3>
     <div class="ptrack"><i class="good" style="width:${Math.round(st.share * 100)}%"></i></div>
-    <p class="big" style="margin:10px 0 4px">Now ${esc(show(st.now))}${t.type === 'lift' && st.now ? ' <span class="opt">estimated for one rep</span>' : ''} · ${Math.round(st.share * 100)}% of the way</p>
-    <p class="hint" style="margin:0">${esc(st.text)}${warn ? ` ${esc(warn)}` : ''}</p>`;
+    <p>Now ${esc(show(st.now))}${t.type === 'lift' && st.now ? ' <span class="opt">(estimate for one rep)</span>' : ''} · ${Math.round(st.share * 100)}% there</p>
+    <p class="hint">${esc(st.text.replace(/\d{4}-\d\d-\d\d/g, niceDate))}${warn ? ` ${esc(warn)}` : ''}</p>`;
 }
 
 /* ===================== dashboard ===================== */
@@ -888,7 +846,7 @@ function wireDashboard() {
       if (x > 0) v[k] = k === 'kg' ? planner.toKg(x, unitNow()) : x;
     }
     if (!Object.keys(v).length) { toast('Fill in at least one'); return; }
-    store.addBody(v); ev.target.reset(); renderProgress(); toast('Saved');
+    store.addBody(v); ev.target.reset(); $('sheet-body').close(); renderProgress(); toast('Saved');
   });
   $('dash').addEventListener('click', (ev) => {
     const b = ev.target.closest('[data-del-row]');
@@ -911,7 +869,7 @@ function renderProgress() {
   options($('d-group'), 'All body parts', [...new Set(all.map((r) => r.group))].sort(), f.group); f.group = $('d-group').value;
   $('d-kind').value = f.kind; $('d-custom').hidden = f.range !== 'custom'; $('d-from').value = f.from; $('d-to').value = f.to;
   $('d-clear').hidden = !(f.name || f.group || f.kind || f.range !== '30');
-  $('body-unit').textContent = `(${u})`;
+  $('body-unit').textContent = u;
 
   const span = stats.period(f, today(), all);
   const rs = stats.pick(all, f, span), t = stats.totals(rs);
@@ -921,7 +879,7 @@ function renderProgress() {
   $('d-span').textContent = `${d1} – ${d2}`;
   const series = (fn) => list.map((b) => ({ ...nameDate(b.key, size), value: fn(b) }));
   const per = `per ${size}`;
-  const change = (now, was, unit = '') => { if (was == null || now == null) return ''; const d = Math.round(now - was); return `<small>${d > 0 ? '▲ +' : d < 0 ? '▼ ' : '= '}${d ? charts.compact(d).replace('-', '−') : 'same'}${d ? unit : ''} vs before</small>`; };
+  const change = (now, was, unit = '') => { if (was == null || now == null) return ''; const d = Math.round(now - was); return `<small>${d ? `${d > 0 ? '▲' : '▼'} ${charts.compact(Math.abs(d))}${unit} vs before` : 'Same as before'}</small>`; };
   const tile = (label, value, delta) => `<div class="tile"><span>${label}</span><b>${value}</b>${delta}</div>`;
   const card = (title, hint, body) => `<div class="card"><h3>${title}</h3>${hint ? `<p class="hint">${hint}</p>` : ''}${body}</div>`;
 
@@ -929,6 +887,9 @@ function renderProgress() {
   const isTarget = plan().profile.target, goalKg = isTarget?.type === 'lift' && isTarget.name === f.name ? inUnit(isTarget.kg) : null;
   const result = (r) => (r.kind === 'cardio' ? `${r.minutes} min` : r.sec ? `${r.sec} s` : `${r.shown ? `${r.shown} ${esc(r.unit)} × ` : ''}${r.perSet ? `${r.perSet}${r.sets > 1 ? ` × ${r.sets} sets` : ''}` : r.reps}`);
   const body = (db.body || []).filter((b) => b.date >= span.from && b.date <= span.to).sort((a, b) => (a.date < b.date ? -1 : 1));
+
+  const histRow = (r) => `<div class="li">${badge(r.kind === 'cardio' ? 'Cardio' : r.group)}<span class="li-main"><b class="item-title">${esc(r.name)}</b><small>${niceDate(r.date)} · ${result(r)}</small></span>
+    <span class="right">${r.score != null ? `<span class="pill ${scoreClass(r.score)}">${r.score}</span>` : ''}<button class="del" data-del-row="${esc(r.ref)}" data-from="${r.from}" aria-label="Delete ${esc(r.name)} ${esc(r.date)}">✕</button></span></div>`;
 
   $('dash').innerHTML = `
     <div class="card" id="d-target" hidden></div>
@@ -939,13 +900,13 @@ function renderProgress() {
       ${tile('Posture score', t.score == null ? '–' : Math.round(t.score), change(t.score, tp?.score))}
       ${t.minutes || f.kind === 'cardio' ? tile('Cardio minutes', t.minutes, change(t.minutes, tp?.minutes)) : ''}
     </div>
-    ${!all.length ? card('Nothing here yet', '', '<p class="big">Do your first set and your results appear here.</p>') : ''}
+    ${!all.length ? card('Nothing here yet', '', '<p class="hint">Do your first set and your results appear here.</p>') : ''}
     ${f.name && best[0]?.max ? card('My strength', `Best estimated one-rep max ${per}, in ${u}. Tap a point for its value.`, charts.line(series((b) => (b.max ? inUnit(b.max) : null)), { unit: u, title: 'Estimated one-rep max', goal: goalKg })) : ''}
-    ${f.kind === 'cardio' ? card('Cardio', `Minutes ${per}`, charts.columns(series((b) => b.minutes), { unit: 'min', title: 'Cardio minutes' }))
-      : card('Sets', `How much you trained ${per}`, charts.columns(series((b) => b.sets), { unit: 'sets', title: 'Sets' }))
-      + card('Weight moved', `Weight × reps, ${per}, in ${u}`, charts.columns(series((b) => Math.round(planner.fromKg(b.moved, u))), { unit: u, title: 'Weight moved' }))
+    ${!all.length ? '' : f.kind === 'cardio' ? card('Cardio', `Minutes ${per}`, charts.columns(series((b) => b.minutes), { unit: 'min', title: 'Cardio minutes' }))
+      : card('Sets', `${per[0].toUpperCase()}${per.slice(1)}`, charts.columns(series((b) => b.sets), { unit: 'sets', title: 'Sets' }))
+      + card('Weight moved', `${u} ${per}`, charts.columns(series((b) => Math.round(planner.fromKg(b.moved, u))), { unit: u, title: 'Weight moved' }))
       + card('Posture score', `Average ${per}, out of 100`, charts.line(series((b) => (b.score == null ? null : Math.round(b.score))), { title: 'Posture score', lo: 0, hi: 100 }))
-      + (rs.some((r) => r.quad != null) ? card('Quads or hips?', `Squats and lunges filmed from the side. How much more your shin leans than your back, in degrees. ${QUAD_AT} or more means the quads lead.`, charts.line(series((b) => (b.quad == null ? null : Math.round(b.quad))), { unit: '°', title: 'Quad lean', lo: -40, hi: 40, goal: QUAD_AT })) : '')
+      + (rs.some((r) => r.quad != null) ? card('Quads or hips?', `Side-on squats and lunges. ${QUAD_AT}° or more means the quads lead.`, charts.line(series((b) => (b.quad == null ? null : Math.round(b.quad))), { unit: '°', title: 'Quad lean', lo: -40, hi: 40, goal: QUAD_AT })) : '')
       + card('Posture by body part', tp ? 'The arrow compares with the same length of time before.' : '', Object.keys(post).length ? postureBars(post, stats.posture(prev)) : charts.empty('Do a camera set to see this.'))
       + card('My most common mistakes', 'How many reps had each one. Work on the top one first.', charts.ranked(stats.mistakes(rs), 'No mistakes recorded for this choice.'))}
     ${[['kg', 'Body weight', u, (b) => inUnit(b.kg)], ['ratio', 'Shoulders compared with waist', '', (b) => Math.round(100 * b.shoulders / b.waist) / 100], ['shoulders', 'Shoulders', 'cm', (b) => b.shoulders], ['arm', 'Upper arm', 'cm', (b) => b.arm], ['waist', 'Waist', 'cm', (b) => b.waist]].map(([k, title, unit, fn]) => {
@@ -953,11 +914,9 @@ function renderProgress() {
       return pts.length ? card(title, k === 'ratio' ? 'Shoulders ÷ waist. Going up means a wider upper body and a smaller waist.' : unit === 'cm' ? 'In cm' : `In ${unit}`,
         charts.line(pts.map((b) => ({ ...nameDate(b.date, 'day'), value: fn(b) })), { unit, title, digits: k === 'ratio' ? 2 : 1, goal: k === 'kg' && isTarget?.type === 'weight' ? inUnit(isTarget.kg) : null })) : '';
     }).join('')}
-    ${best.length && !f.name ? card('My best results', 'Tap one to see only that movement.', best.slice(0, 8).map((r) => `<button class="item wide" data-name="${esc(r.name)}"><span class="item-main"><span class="item-title">${esc(r.name)}</span><span class="item-sub">${result(r)} on ${esc(r.date)}</span></span>
-      <span class="item-right">${r.max ? `<span class="item-title">${Math.round(planner.fromKg(r.max, u))} ${u}</span><span class="item-sub">est. one rep</span>` : ''}</span></button>`).join('')) : ''}
-    ${rs.length ? card('All results', `${rs.length} in this period, newest first`, `<div class="hist">${rs.slice(0, 60).map((r) => `<div class="item"><div class="item-main"><div class="item-title">${esc(r.name)}</div>
-      <div class="item-sub">${esc(r.date)} · ${result(r)}${r.kind === 'camera' ? ' · camera' : ''}</div></div>
-      <div class="item-right">${r.score != null ? `<span class="pill ${scoreClass(r.score)}">${r.score}</span>` : ''}<button class="del" data-del-row="${esc(r.ref)}" data-from="${r.from}" aria-label="Delete ${esc(r.name)} ${esc(r.date)}">✕</button></div></div>`).join('')}</div>${rs.length > 60 ? '<p class="hint" style="margin:10px 0 0">Showing the newest 60. Use the filters to see older ones.</p>' : ''}`) : ''}`;
+    ${best.length && !f.name ? card('My best results', '', `<div class="group pics">${best.slice(0, 6).map((r) => `<button class="li" data-name="${esc(r.name)}">${badge(groupOf(r.name))}<span class="li-main"><b>${esc(r.name)}</b><small>${niceDate(r.date)} · ${result(r)}</small></span>
+      ${r.max ? `<span class="right"><span><b>${Math.round(planner.fromKg(r.max, u))} ${u}</b><small>one rep, est.</small></span></span>` : ''}${icon('chevron')}</button>`).join('')}</div>`) : ''}
+    ${rs.length ? card('All results', `${rs.length} in this period`, `<div class="hist group pics">${rs.slice(0, 5).map(histRow).join('')}${rs.length > 5 ? `<details class="li-more hist-more"><summary><b>Show ${rs.length > 60 ? 'the newest 60' : 'all'}</b></summary></details>${rs.slice(5, 60).map((r) => histRow(r).replace('class="li"', 'class="li later"')).join('')}` : ''}</div>`) : ''}`;
   renderTarget($('d-target'));
 }
 
@@ -972,7 +931,7 @@ function prefillLog(name) {
 }
 
 function suggestInLog() {
-  const e = CATALOG.find((x) => x.name.toLowerCase() === $('lift-name').value.trim().toLowerCase());
+  const e = BY_NAME[$('lift-name').value.trim().toLowerCase()];
   $('lift-suggest').textContent = '';
   if (!e || e.name === 'Other') return;
   const a = adviceFor(e);
@@ -984,14 +943,11 @@ function renderLog() {
   $('lift-names').innerHTML = ALL_NAMES.map((n) => `<option value="${esc(n)}"></option>`).join('');
   $('lift-unit').value = store.settings().unit || 'kg';
   const lifts = store.load().lifts.slice().reverse().slice(0, 40);
+  $('log-list').className = 'group pics';
   $('log-list').innerHTML = lifts.length
-    ? lifts.map((l) => {
-        const w = l.weight ? `${esc(l.weight)} ${esc(l.unit || 'kg')}` : 'bodyweight';
-        return `<div class="item"><div class="item-main">
-            <div class="item-title">${esc(l.name)}</div>
-            <div class="item-sub">${esc(l.date)} · ${w} × ${esc(l.reps)} reps × ${esc(l.sets)} set${l.sets === 1 ? '' : 's'}${l.note ? ` · ${esc(l.note)}` : ''}</div>
-          </div><button class="del" data-del-lift="${esc(l.id)}" aria-label="Delete">✕</button></div>`;
-      }).join('')
+    ? lifts.map((l) => `<div class="li">${badge(groupOf(l.name))}<span class="li-main"><b>${esc(l.name)}</b>
+        <small>${niceDate(l.date)} · ${l.weight ? `${esc(l.weight)} ${esc(l.unit || 'kg')}` : 'bodyweight'} × ${esc(l.reps)} · ${esc(l.sets)} set${l.sets === 1 ? '' : 's'}${l.note ? ` · ${esc(l.note)}` : ''}</small></span>
+        <button class="del" data-del-lift="${esc(l.id)}" aria-label="Delete ${esc(l.name)} ${esc(l.date)}">✕</button></div>`).join('')
     : '<p class="empty">Nothing logged yet.</p>';
 }
 
@@ -1039,11 +995,10 @@ function renderSettings() {
   $('model-hint').textContent = (s.model || 'accurate') === 'accurate'
     ? 'Finds your joints more precisely. Use this unless the camera feels laggy.'
     : 'Lighter on older phones, a little less precise about small angles.';
-  $('science').innerHTML = SCIENCE.map((x) => `<details><summary>${esc(x.topic)} <span class="sure ${x.sure}">${SURE[x.sure]}</span></summary>${x.year ? `<p class="hint" style="margin:0">Published ${x.year}</p>` : ''}
-    <p>${esc(x.text)}</p><p class="hint"><strong>Used for:</strong> ${esc(x.used)}${x.link ? ` · <a href="${esc(x.link)}" target="_blank" rel="noopener">Read the source</a>` : ''}</p></details>`).join('');
+  $('science').innerHTML = SCIENCE.map((x) => `<details class="li-more"><summary><span>${esc(x.topic)}</span><span class="sure ${x.sure}">${SURE[x.sure]}</span></summary>
+    <p>${esc(x.text)}</p><p>Used for: ${esc(x.used)}.${x.year ? ` Published ${x.year}.` : ''}${x.link ? ` <a href="${esc(x.link)}" target="_blank" rel="noopener">Read the source</a>` : ''}</p></details>`).join('');
   $('about-engine').textContent = pose.ready
-    ? `Model loaded (${pose.modelKey}), running in ${pose.delegate} mode.`
-    : 'The model loads the first time you start the camera.';
+    ? `Tracking is loaded (${pose.modelKey}, ${pose.delegate}).` : '';
 }
 
 function wireSettings() {
@@ -1118,8 +1073,25 @@ function wireSettings() {
 
 function wire() {
   window.addEventListener('hashchange', route);
+  // The phone's own back button: never throw away a set by accident.
+  window.addEventListener('popstate', () => {
+    if (session.step === 'live' || session.step === 'result') {
+      history.pushState(null, '', '#train');
+      if (session.running) stopLive(true); else toast('Save or discard this set first');
+    } else if (session.step === 'setup' && location.hash === '#train') trainStep('choose');
+  });
+  $('plan-edit').addEventListener('click', () => { renderPlan(); $('pf-error').textContent = ''; $('sheet-goal').showModal(); $('sheet-goal').scrollTo(0, 0); });
+  $('body-open').addEventListener('click', () => $('sheet-body').showModal());
+  for (const d of document.querySelectorAll('dialog')) d.addEventListener('click', (ev) => { if (ev.target === d || ev.target.closest('[data-close]')) d.close(); });
 
   document.addEventListener('click', (ev) => {
+    const st = ev.target.closest('[data-step]');
+    if (st) {
+      const el = $(st.dataset.for);
+      el.value = Math.max(0, Math.round(((parseFloat(el.value) || 0) + +st.dataset.step) * 100) / 100);
+      el.dispatchEvent(new Event('input', { bubbles: true }));
+      return;
+    }
     const exBtn = ev.target.closest('[data-ex]');
     if (exBtn) return chooseExercise(exBtn.dataset.ex);
     const go = ev.target.closest('[data-goto]');
@@ -1139,7 +1111,7 @@ function wire() {
     const ri = ev.target.closest('[data-rir]');
     if (ri) {
       session.rir = +ri.dataset.rir;
-      for (const b of document.querySelectorAll('[data-rir]')) b.classList.toggle('on', b === ri);
+      for (const b of document.querySelectorAll('[data-rir]')) { b.classList.toggle('on', b === ri); b.setAttribute('aria-pressed', b === ri); }
       return;
     }
     const f = ev.target.closest('[data-filter]');
@@ -1154,7 +1126,7 @@ function wire() {
     searchTimer = setTimeout(renderChoose, 90);
   });
 
-  $('setup-back').addEventListener('click', () => trainStep('choose'));
+  $('setup-back').addEventListener('click', () => history.back());
   $('setup-start').addEventListener('click', startLive);
   $('btn-finish').addEventListener('click', () => stopLive(true));
   $('btn-flip').addEventListener('click', async () => {
@@ -1168,7 +1140,7 @@ function wire() {
 
   $('result-save').addEventListener('click', () => saveSet(false));
   $('result-again').addEventListener('click', () => saveSet(true));
-  $('result-discard').addEventListener('click', () => { if (mayLeave()) { dropVideo(); location.hash = '#home'; } });
+  $('result-discard').addEventListener('click', () => { if (mayLeave()) { dropVideo(); trainStep('choose'); history.back(); } });
   $('btn-rec').addEventListener('click', () => (recorder.active ? stopRecording() : startRecording()));
   $('rec-auto').addEventListener('change', () => store.setSetting('recordAuto', $('rec-auto').checked));
   $('set-recsound').addEventListener('change', () => store.setSetting('recordSound', $('set-recsound').checked));
@@ -1190,6 +1162,8 @@ wire();
 route();
 
 if ('serviceWorker' in navigator) {
+  let had = !!navigator.serviceWorker.controller;
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (had) applyUpdate(); had = true; });
   window.addEventListener('load', () => {
     navigator.serviceWorker.register('./sw.js').catch(() => { /* offline mode simply off */ });
   });

@@ -15,8 +15,8 @@ const WASM = {
  * you are judging a few degrees of back angle. "fast" is lighter if an older
  * phone struggles. Both run entirely on the device. */
 export const MODELS = {
-  accurate: { file: 'pose_landmarker_full.task', label: 'Accurate (recommended)', mb: 9 },
-  fast: { file: 'pose_landmarker_lite.task', label: 'Fast (older phones)', mb: 6 },
+  accurate: { file: 'pose_landmarker_full.task', label: 'Accurate', mb: 9 },
+  fast: { file: 'pose_landmarker_lite.task', label: 'Fast', mb: 6 },
 };
 const modelURL = (k) => new URL(`../models/${(MODELS[k] || MODELS.accurate).file}`, import.meta.url).href;
 

@@ -5,10 +5,12 @@
 <title>Form Coach — AI Personal Trainer</title>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="description" content="A personal trainer that watches you through your phone camera, counts reps, corrects your form out loud, and tracks your progress. Runs entirely on your device.">
-<meta name="theme-color" content="#0d1117">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#f2f2f7" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="Form Coach">
 <link rel="manifest" href="./manifest.json">
 <link rel="apple-touch-icon" href="./icons/icon-192.png">
@@ -19,131 +21,120 @@
 
 <div id="app">
 
-  <!-- ===================== HOME ===================== -->
+  <!-- ===================== TODAY ===================== -->
   <section class="view" id="view-home">
     <header class="top">
-      <h1>Form&nbsp;Coach</h1>
-      <p class="tagline">Your trainer, running on this phone</p>
+      <div><p class="eyebrow" id="home-date"></p><h1>Today</h1></div>
+      <a class="round" href="#settings" data-tab="settings" aria-label="Settings"><svg viewBox="0 0 24 24" class="ico"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.8v2.6M12 18.6v2.6M2.8 12h2.6M18.6 12h2.6M5.5 5.5l1.8 1.8M16.7 16.7l1.8 1.8M18.5 5.5l-1.8 1.8M7.3 16.7l-1.8 1.8"/><circle cx="12" cy="12" r="6.6"/></svg></a>
     </header>
 
-    <div class="rings" id="home-rings"></div>
-
     <div class="card" id="home-install" hidden></div>
+    <div class="card" id="home-plan"></div>
+    <div class="card week" id="home-rings"></div>
 
-    <div class="card plan-card" id="home-plan"></div>
+    <h2 class="sec">Quick start</h2>
+    <div class="group" id="home-exercises"></div>
 
-    <div class="card" id="home-today"></div>
-
-    <h2 class="sec">Start a set</h2>
-    <div class="ex-grid" id="home-exercises"></div>
-
-    <h2 class="sec">Recent</h2>
-    <div id="home-recent" class="list"></div>
+    <h2 class="sec" id="home-recent-title">Recent</h2>
+    <div id="home-recent" class="group"></div>
   </section>
 
-  <!-- ===================== PLAN ===================== -->
+  <!-- ===================== PROGRAM ===================== -->
   <section class="view" id="view-plan">
-    <header class="top"><h1>My program</h1><p class="tagline" id="plan-goal"></p></header>
+    <header class="top">
+      <div><p class="eyebrow" id="plan-goal"></p><h1>Program</h1></div>
+      <button class="capsule" id="plan-edit">Edit goal</button>
+    </header>
     <div class="card" id="plan-target" hidden></div>
-    <div class="card plan-card" id="plan-today"></div>
-    <div class="card" id="plan-cardio"></div>
-    <div class="card" id="plan-week"></div>
-    <form class="card" id="plan-form">
-      <h3>Tell me your goal</h3>
-      <label for="pf-goal">Main goal</label><select id="pf-goal"></select>
-      <label for="pf-second">Second goal <span class="opt">(optional)</span></label><select id="pf-second"></select>
-      <p class="lab">Muscles to bring up <span class="opt">(up to 3, optional)</span></p>
+    <div id="plan-today"></div>
+    <div id="plan-cardio"></div>
+    <div id="plan-week"></div>
+  </section>
+
+  <dialog class="sheet" id="sheet-goal" aria-labelledby="sheet-goal-title">
+    <form id="plan-form">
+      <div class="sheet-bar"><button type="button" class="text" data-close>Cancel</button><h2 id="sheet-goal-title">My goal</h2><button class="text strong" type="submit">Save</button></div>
+      <p class="status err" id="pf-error" role="alert"></p>
+
+      <div class="group">
+        <label class="li" for="pf-goal"><span>Main goal</span><select id="pf-goal"></select></label>
+        <label class="li" for="pf-second"><span>Second goal</span><select id="pf-second"></select></label>
+        <label class="li" for="pf-legs"><span>Leg style</span><select id="pf-legs"></select></label>
+      </div>
+
+      <h2 class="sec">Muscles to bring up <span>up to 3</span></h2>
       <div class="chips wrap" id="pf-focus"></div>
 
-      <label for="pf-legs">Leg style</label><select id="pf-legs"></select>
-
-      <label for="pf-type">My own target <span class="opt">(optional)</span></label>
-      <select id="pf-type">
-        <option value="">No special target</option>
-        <option value="improve">Get better at one exercise</option>
-        <option value="lift">Lift a certain weight once</option>
-        <option value="reps">Do a certain number of reps</option>
-        <option value="hold">Hold for a certain time</option>
-        <option value="weight">Reach a body weight</option>
-      </select>
-      <div id="pf-target" hidden>
-        <div id="pf-ex-wrap"><label for="pf-ex">Exercise</label><input id="pf-ex" list="lift-names" autocomplete="off" placeholder="Deadlift"></div>
-        <div class="grid2">
-          <div id="pf-value-wrap"><label for="pf-value" id="pf-value-label">Target</label><input type="number" id="pf-value" inputmode="decimal" min="0" step="any"></div>
-          <div id="pf-by-wrap"><label for="pf-by">By date <span class="opt">(optional)</span></label><input type="date" id="pf-by"></div>
+      <h2 class="sec">My own target</h2>
+      <div class="group">
+        <label class="li" for="pf-type"><span>Target</span><select id="pf-type">
+          <option value="">None</option>
+          <option value="improve">Better at one exercise</option>
+          <option value="lift">Lift a weight once</option>
+          <option value="reps">Number of reps</option>
+          <option value="hold">Hold for a time</option>
+          <option value="weight">Body weight</option>
+        </select></label>
+        <div id="pf-target" hidden>
+          <label class="li" for="pf-ex" id="pf-ex-wrap"><span>Exercise</span><input id="pf-ex" list="lift-names" autocomplete="off" placeholder="Deadlift"></label>
+          <label class="li" for="pf-value" id="pf-value-wrap"><span id="pf-value-label">Target</span><input type="number" id="pf-value" inputmode="decimal" min="0" step="any" placeholder="0"></label>
+          <label class="li" for="pf-by" id="pf-by-wrap"><span>By date</span><input type="date" id="pf-by"></label>
         </div>
       </div>
 
-      <div class="grid2">
-        <div><label for="pf-days">Days a week</label><select id="pf-days"></select></div>
-        <div><label for="pf-minutes">Minutes a day</label><select id="pf-minutes"></select></div>
+      <h2 class="sec">My training</h2>
+      <div class="group">
+        <label class="li" for="pf-days"><span>Days a week</span><select id="pf-days"></select></label>
+        <label class="li" for="pf-minutes"><span>Minutes a day</span><select id="pf-minutes"></select></label>
+        <label class="li" for="pf-equip"><span>Equipment</span><select id="pf-equip"><option value="gym">Full gym</option><option value="db">Dumbbells only</option></select></label>
       </div>
-      <label for="pf-equip">Equipment</label>
-      <select id="pf-equip"><option value="gym">Full gym</option><option value="db">Dumbbells only</option></select>
-      <p class="lab">Body parts to be careful with</p>
-      <div id="pf-avoid"></div>
-      <p class="hint">Pain or an injury? See a doctor or physio first. This only leaves out the exercises that load that area most.</p>
-      <p class="status err" id="pf-error" style="margin:0 0 10px"></p>
-      <button class="btn primary" style="width:100%" type="submit">Build my program</button>
-    </form>
-  </section>
 
-  <!-- ===================== TRAIN ===================== -->
+      <h2 class="sec">Be careful with</h2>
+      <div class="group" id="pf-avoid"></div>
+      <p class="foot">Pain or an injury? See a doctor or physio first. This only leaves out the exercises that load that area most.</p>
+    </form>
+  </dialog>
+
+  <!-- ===================== COACH ===================== -->
   <section class="view" id="view-train">
 
     <!-- step 1: choose -->
     <div id="train-choose">
-      <header class="top"><h1>Camera coach</h1>
-        <p class="tagline">Pick a movement. I will tell you where to stand, then watch, count and correct.</p></header>
-      <div class="searchbar">
-        <input type="search" id="ex-search" placeholder="Search 185 exercises…"
-               autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Search exercises">
+      <header class="top">
+        <div><p class="eyebrow">Camera</p><h1>Coach</h1></div>
+        <a class="capsule" href="#log" data-tab="log">Log by hand</a>
+      </header>
+      <div class="searchbar"><svg viewBox="0 0 24 24" class="ico"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg>
+        <input type="search" id="ex-search" placeholder="Search movements" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Search movements">
       </div>
       <div class="chips" id="ex-filters"></div>
-      <div id="train-exercises" class="ex-list"></div>
+      <div id="train-exercises" class="group"></div>
     </div>
 
     <!-- step 2: set up the shot -->
     <div id="train-setup" hidden>
-      <header class="top">
-        <h1 id="setup-name">Exercise</h1>
-        <p class="tagline" id="setup-pattern"></p>
-      </header>
+      <nav class="navbar"><button class="text back" id="setup-back"><svg viewBox="0 0 24 24" class="ico"><path d="M15 5l-7 7 7 7"/></svg>Back</button></nav>
+      <header class="top"><div><h1 id="setup-name">Exercise</h1><p class="tagline" id="setup-pattern"></p></div></header>
 
-      <div class="card loadcard" id="setup-load" hidden></div>
-
-      <div class="card camcard">
-        <div class="camhead">
-          <div>
-            <h3 id="setup-viewname">Where to put the phone</h3>
-            <p id="setup-text" class="big"></p>
-          </div>
-          <div id="setup-diagram" class="camdiagram"></div>
-        </div>
-        <p class="why" id="setup-why"></p>
-        <ul class="tips">
-          <li>Phone on the tripod, about hip height, held upright.</li>
-          <li>Tap Start, walk to your spot and hold still. I begin when you are ready.</li>
-          <li>Bright room. Do not stand with a window behind you.</li>
-          <li>Wear something that contrasts with the wall behind you.</li>
-        </ul>
+      <div class="card shotcard">
+        <div id="setup-diagram"></div>
+        <div><h3 id="setup-viewname"></h3><p id="setup-text"></p></div>
       </div>
 
+      <div class="card" id="setup-load" hidden></div>
       <div class="card" id="setup-brief"></div>
-      <div class="card note" id="setup-note" hidden></div>
 
-      <div class="card">
-        <h3>Your camera stays private</h3>
-        <p>The video is analysed inside this phone and never uploaded. It is only
-           recorded if you ask, and only saved on this phone.</p>
+      <div class="group">
+        <label class="li" id="setup-rec"><span>Record a video of this set</span><input type="checkbox" class="toggle" id="rec-auto"></label>
+        <details class="li-more" id="setup-tips"><summary>Tips for a good picture</summary>
+          <p id="setup-why"></p>
+          <ul><li>Phone on the tripod, about hip height, upright.</li><li>Bright room, no window behind you.</li><li>Clothes that stand out from the wall.</li><li>Tap Start, walk to your spot and hold still. I begin when you are ready.</li></ul></details>
+        <details class="li-more" id="setup-note" hidden></details>
       </div>
+      <p class="foot">Private: the video never leaves this phone.</p>
 
-      <label class="switch pad" id="setup-rec"><input type="checkbox" id="rec-auto"><span>Record a video of this set</span></label>
-      <div class="row">
-        <button class="btn ghost" id="setup-back">Back</button>
-        <button class="btn primary" id="setup-start">Start camera</button>
-      </div>
-      <p class="status" id="setup-status"></p>
+      <div class="dock"><p class="status" id="setup-status" role="status"></p>
+        <button class="btn primary" id="setup-start">Start camera</button></div>
     </div>
 
     <!-- step 3: live -->
@@ -155,98 +146,73 @@
         <div class="hud-top">
           <div class="hud-chip" id="hud-name">—</div>
           <div class="hud-chip hud-view" id="hud-view">—</div>
-          <button class="hud-btn" id="btn-flip" title="Switch camera" aria-label="Switch camera">⟲</button>
-        </div>
-
-        <div class="hud-counter">
-          <div class="count" id="hud-count">0</div>
-          <div class="count-sub" id="hud-countsub">reps</div>
-        </div>
-
-        <div class="hud-score">
-          <div class="score-v" id="hud-score">—</div>
-          <div class="score-t">form</div>
+          <button class="hud-btn" id="btn-flip" aria-label="Switch camera"><svg viewBox="0 0 24 24" class="ico"><path d="M4.5 10.5A7.8 7.8 0 0 1 18.6 8M19.5 13.5A7.8 7.8 0 0 1 5.4 16M19 4v4.4h-4.4M5 20v-4.4h4.4"/></svg></button>
         </div>
 
         <div class="hud-cue" id="hud-cue" hidden></div>
         <div class="hud-guidance" id="hud-guidance" hidden></div>
         <div class="danger-frame" id="danger-frame" hidden></div>
 
-        <div class="hud-bottom">
-          <button class="btn rec" id="btn-rec" aria-pressed="false"><i></i><span id="rec-label">Record</span></button>
-          <button class="btn light" id="btn-finish">Finish set</button>
+        <div class="hud-foot">
+          <div class="hud-nums">
+            <div><div class="count" id="hud-count">0</div><div class="count-sub" id="hud-countsub">reps</div></div>
+            <div><div class="count small" id="hud-score">—</div><div class="count-sub">form</div></div>
+          </div>
+          <div class="hud-bottom">
+            <button class="btn rec" id="btn-rec" aria-pressed="false"><i></i><span id="rec-label">Record</span></button>
+            <button class="btn light" id="btn-finish">Finish set</button>
+          </div>
         </div>
       </div>
     </div>
 
     <!-- step 4: result -->
     <div id="train-result" hidden>
-      <header class="top"><h1>Set complete</h1></header>
+      <nav class="navbar"><button class="text" id="result-discard">Discard</button></nav>
+      <header class="top"><div><h1>Set complete</h1><p class="tagline" id="result-name"></p></div></header>
       <div class="card result-head" id="result-head"></div>
-      <div class="card" id="result-video" hidden></div>
+      <div class="card" id="result-faults"></div>
       <div class="card" id="result-load"></div>
+      <div class="card" id="result-video" hidden></div>
       <div class="card" id="result-posture"></div>
       <div class="card" id="result-quad" hidden></div>
-      <div class="card" id="result-faults"></div>
-      <div class="card" id="result-advice"></div>
       <div class="card" id="result-reps"></div>
-      <div class="row">
-        <button class="btn ghost" id="result-discard">Discard</button>
-        <button class="btn primary" id="result-save">Save set</button>
-      </div>
-      <button class="btn block ghost" id="result-again">Save and do another set</button>
+      <div class="dock two"><button class="btn tinted" id="result-save">Save</button>
+        <button class="btn primary" id="result-again">Save + next set</button></div>
     </div>
   </section>
 
   <!-- ===================== LOG ===================== -->
   <section class="view" id="view-log">
-    <header class="top"><h1>Weight log</h1>
-      <p class="tagline">Bench press, deadlifts, machines — anything the camera cannot judge.</p></header>
+    <nav class="navbar"><a class="text back" href="#train"><svg viewBox="0 0 24 24" class="ico"><path d="M15 5l-7 7 7 7"/></svg>Coach</a></nav>
+    <header class="top"><div><h1>Log by hand</h1><p class="tagline">For lifts the camera did not watch.</p></div></header>
 
-    <form class="card" id="lift-form">
-      <label for="lift-name">Exercise</label>
-      <input list="lift-names" id="lift-name" name="lift-name" placeholder="Bench Press" autocomplete="off" required>
-      <datalist id="lift-names"></datalist>
-      <p class="hint" id="lift-suggest" style="margin:8px 0 0"></p>
-
-      <div class="grid3">
-        <div>
-          <label for="lift-weight">Weight</label>
-          <input type="number" id="lift-weight" name="lift-weight" inputmode="decimal" step="0.5" min="0" placeholder="60">
-        </div>
-        <div>
-          <label for="lift-reps">Reps</label>
-          <input type="number" id="lift-reps" name="lift-reps" inputmode="numeric" step="1" min="1" placeholder="8" required>
-        </div>
-        <div>
-          <label for="lift-sets">Sets</label>
-          <input type="number" id="lift-sets" name="lift-sets" inputmode="numeric" step="1" min="1" value="1" required>
-        </div>
+    <form id="lift-form">
+      <div class="group">
+        <label class="li" for="lift-name"><span>Exercise</span><input list="lift-names" id="lift-name" name="lift-name" placeholder="Bench Press" autocomplete="off" required></label>
+        <label class="li" for="lift-weight"><span>Weight</span><input type="number" id="lift-weight" name="lift-weight" inputmode="decimal" step="any" min="0" placeholder="0"></label>
+        <label class="li" for="lift-unit"><span>Unit</span><select id="lift-unit" name="lift-unit"><option value="kg">kg</option><option value="lb">lb</option></select></label>
+        <label class="li" for="lift-reps"><span>Reps</span><input type="number" id="lift-reps" name="lift-reps" inputmode="numeric" step="1" min="1" placeholder="8" required></label>
+        <label class="li" for="lift-sets"><span>Sets</span><input type="number" id="lift-sets" name="lift-sets" inputmode="numeric" step="1" min="1" value="1" required></label>
+        <label class="li" for="lift-rir"><span>Reps left in you</span><select id="lift-rir"><option value="">Not sure</option><option value="0">None</option><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4 or more</option></select></label>
+        <label class="li" for="lift-note"><span>Note</span><input type="text" id="lift-note" name="lift-note" placeholder="Optional" autocomplete="off"></label>
       </div>
-
-      <label for="lift-unit">Unit</label>
-      <select id="lift-unit" name="lift-unit">
-        <option value="kg">kilograms (kg)</option>
-        <option value="lb">pounds (lb)</option>
-      </select>
-
-      <label for="lift-rir">How many more could you have done?</label>
-      <select id="lift-rir"><option value="">Not sure</option><option value="0">0 – nothing left</option><option value="1">1 more</option><option value="2">2 more</option><option value="3">3 more</option><option value="4">4 or more</option></select>
-
-      <label for="lift-note">Note <span class="opt">(optional)</span></label>
-      <input type="text" id="lift-note" name="lift-note" placeholder="felt heavy, last set to failure" autocomplete="off">
-
-      <button class="btn primary block" type="submit">Add to log</button>
-      <p class="status" id="lift-status"></p>
+      <datalist id="lift-names"></datalist>
+      <p class="foot" id="lift-suggest"></p>
+      <div class="pad"><button class="btn primary" type="submit">Add to log</button></div>
+      <p class="status" id="lift-status" role="status"></p>
     </form>
 
     <h2 class="sec">Logged</h2>
-    <div id="log-list" class="list"></div>
+    <div id="log-list" class="group"></div>
   </section>
 
-  <!-- ===================== DASHBOARD ===================== -->
+  <!-- ===================== RESULTS ===================== -->
   <section class="view" id="view-progress">
-    <header class="top"><h1>Dashboard</h1><p class="tagline" id="d-span"></p></header>
+    <header class="top">
+      <div><p class="eyebrow" id="d-span"></p><h1>Results</h1></div>
+      <button class="capsule" id="body-open">Measure me</button>
+    </header>
     <div class="filters" role="group" aria-label="Filters">
       <select id="d-range" aria-label="Dates"></select>
       <select id="d-name" aria-label="Movement"></select>
@@ -254,97 +220,79 @@
       <select id="d-kind" aria-label="Type">
         <option value="">All types</option><option value="camera">Camera sets</option><option value="log">Logged by hand</option><option value="cardio">Cardio</option>
       </select>
-      <button class="mini" id="d-clear" hidden>Clear</button>
+      <button class="capsule" id="d-clear" hidden>Clear</button>
     </div>
-    <div class="grid2 pad" id="d-custom" hidden>
-      <div><label for="d-from">From</label><input type="date" id="d-from"></div>
-      <div><label for="d-to">To</label><input type="date" id="d-to"></div>
+    <div class="group" id="d-custom" hidden>
+      <label class="li" for="d-from"><span>From</span><input type="date" id="d-from"></label>
+      <label class="li" for="d-to"><span>To</span><input type="date" id="d-to"></label>
     </div>
     <div id="dash"></div>
-    <form class="card" id="body-form">
-      <h3>My body today</h3>
-      <p class="hint">Once a week is enough. Fill in what you like. When you build muscle and lose fat together, your weight may hardly change, so the tape tells you more.</p>
-      <div class="grid2">
-        <div><label for="body-kg">Weight <span class="opt" id="body-unit"></span></label><input type="number" id="body-kg" inputmode="decimal" min="20" step="any"></div>
-        <div><label for="body-shoulders">Around shoulders <span class="opt">cm</span></label><input type="number" id="body-shoulders" inputmode="decimal" min="50" max="250" step="any"></div>
-        <div><label for="body-waist">Waist <span class="opt">cm</span></label><input type="number" id="body-waist" inputmode="decimal" min="40" max="250" step="any"></div>
-        <div><label for="body-arm">Upper arm <span class="opt">cm</span></label><input type="number" id="body-arm" inputmode="decimal" min="15" max="80" step="any"></div>
-      </div>
-      <button class="btn primary" style="width:100%;margin-top:14px">Save</button>
-    </form>
   </section>
+
+  <dialog class="sheet" id="sheet-body" aria-labelledby="sheet-body-title">
+    <form id="body-form">
+      <div class="sheet-bar"><button type="button" class="text" data-close>Cancel</button><h2 id="sheet-body-title">My body today</h2><button class="text strong" type="submit">Save</button></div>
+      <div class="group">
+        <label class="li" for="body-kg"><span>Weight <small id="body-unit"></small></span><input type="number" id="body-kg" inputmode="decimal" min="20" step="any" placeholder="–"></label>
+        <label class="li" for="body-shoulders"><span>Around shoulders <small>cm</small></span><input type="number" id="body-shoulders" inputmode="decimal" min="50" max="250" step="any" placeholder="–"></label>
+        <label class="li" for="body-waist"><span>Waist <small>cm</small></span><input type="number" id="body-waist" inputmode="decimal" min="40" max="250" step="any" placeholder="–"></label>
+        <label class="li" for="body-arm"><span>Upper arm <small>cm</small></span><input type="number" id="body-arm" inputmode="decimal" min="15" max="80" step="any" placeholder="–"></label>
+      </div>
+      <p class="foot">Once a week is enough. Fill in what you like. While you build muscle and lose fat, your weight may hardly change, so the tape tells you more.</p>
+    </form>
+  </dialog>
 
   <!-- ===================== SETTINGS ===================== -->
   <section class="view" id="view-settings">
-    <header class="top"><h1>Settings</h1></header>
+    <nav class="navbar"><a class="text back" href="#home"><svg viewBox="0 0 24 24" class="ico"><path d="M15 5l-7 7 7 7"/></svg>Today</a></nav>
+    <header class="top"><div><h1>Settings</h1></div></header>
 
-    <div class="card">
-      <h3>Weekly targets</h3>
-      <label for="set-sets">Working sets per week</label>
-      <input type="number" id="set-sets" min="1" max="500" step="1">
-      <label for="set-days">Days trained per week</label>
-      <input type="number" id="set-days" min="1" max="7" step="1">
+    <h2 class="sec">Coach</h2>
+    <div class="group">
+      <label class="li"><span>Speak corrections</span><input type="checkbox" class="toggle" id="set-voice"></label>
+      <label class="li" for="set-gap"><span>Seconds between corrections</span><input type="number" id="set-gap" min="1" max="15" step="1"></label>
+      <label class="li"><span>Mirror front camera</span><input type="checkbox" class="toggle" id="set-mirror"></label>
+      <label class="li"><span>Record sound in videos</span><input type="checkbox" class="toggle" id="set-recsound"></label>
+      <label class="li" for="set-model"><span>Body tracking</span><select id="set-model"></select></label>
+    </div>
+    <p class="foot"><span id="model-hint"></span> Recording sound uses the microphone, so your phone will ask first.</p>
+
+    <h2 class="sec">My week</h2>
+    <div class="group">
+      <label class="li" for="set-sets"><span>Sets each week</span><input type="number" id="set-sets" min="1" max="500" step="1"></label>
+      <label class="li" for="set-days"><span>Days each week</span><input type="number" id="set-days" min="1" max="7" step="1"></label>
+      <label class="li" for="set-unit"><span>Weight unit</span><select id="set-unit"><option value="kg">kg</option><option value="lb">lb</option></select></label>
     </div>
 
-    <div class="card">
-      <h3>Coaching</h3>
-      <label class="switch"><input type="checkbox" id="set-voice"><span>Speak corrections out loud</span></label>
-      <label class="switch"><input type="checkbox" id="set-recsound"><span>Record sound too</span></label>
-      <p class="hint">Uses the microphone, so your phone will ask. On some iPhones the coach gets quieter while the microphone is on. The coach’s words are always written in the video.</p>
-      <label class="switch"><input type="checkbox" id="set-mirror"><span>Mirror the picture (front camera)</span></label>
-      <label for="set-model">Movement model</label>
-      <select id="set-model"></select>
-      <p class="hint" id="model-hint" style="margin-top:6px"></p>
-      <label for="set-gap">Seconds between spoken cues</label>
-      <input type="number" id="set-gap" min="1" max="15" step="1">
-      <label for="set-unit">Default weight unit</label>
-      <select id="set-unit">
-        <option value="kg">kilograms (kg)</option>
-        <option value="lb">pounds (lb)</option>
-      </select>
+    <h2 class="sec">My data</h2>
+    <div class="group">
+      <button class="li act" id="btn-export">Copy a backup</button>
+      <details class="li-more"><summary>Restore a backup</summary><textarea id="import-text" rows="3" placeholder="Paste your backup here" aria-label="Paste your backup here"></textarea><button class="btn tinted" id="btn-import">Restore</button></details>
+      <button class="li act red" id="btn-wipe">Erase everything</button>
     </div>
+    <p class="status" id="data-status" role="status"></p>
+    <p class="foot">Everything is stored only on this phone. Clearing your browser data deletes it, so keep a backup.</p>
 
-    <div class="card">
-      <h3>Your data</h3>
-      <p class="hint">Everything is stored only on this phone. Clearing your browser data
-        deletes it, so keep a backup.</p>
-      <button class="btn block ghost" id="btn-export">Copy backup to clipboard</button>
-      <label for="import-text">Restore from a backup</label>
-      <textarea id="import-text" rows="3" placeholder="Paste a backup here"></textarea>
-      <button class="btn block ghost" id="btn-import">Restore</button>
-      <button class="btn block danger-ghost" id="btn-wipe">Erase everything</button>
-      <p class="status" id="data-status"></p>
-    </div>
+    <h2 class="sec">The science behind this app</h2>
+    <div class="group" id="science"></div>
+    <p class="foot">The latest research we found for each rule, and how sure we can be.</p>
 
+    <h2 class="sec">About</h2>
     <div class="card">
-      <h3>The science behind this app</h3>
-      <p class="hint">The latest research we found for each rule, and how sure we can be.</p>
-      <div id="science"></div>
-    </div>
-
-    <div class="card">
-      <h3>About</h3>
-      <p>Body tracking by Google's MediaPipe Pose Landmarker, running on this
-         device. The model and the engine are served from this app, so once
-         installed it works with no internet.</p>
-      <p><strong>This is not medical advice.</strong> A camera cannot see your
-         spine, your joints or your pain. If a movement hurts, stop. If you are
-         new to barbell training, get a human coach to watch your first sessions.</p>
-      <p class="hint" id="about-engine"></p>
+      <p><strong>This is not medical advice.</strong> A camera cannot see your spine, your joints or your pain. If a movement hurts, stop. New to barbell training? Ask a human coach to watch your first sessions.</p>
+      <p class="hint">Body tracking by Google MediaPipe, running on this phone. Works with no internet. <span id="about-engine"></span></p>
     </div>
   </section>
 
   <!-- ===================== NAV ===================== -->
-  <nav class="tabs" id="tabs">
-    <a href="#home"     data-tab="home"><span class="ti">◇</span><span>Home</span></a>
-    <a href="#plan"     data-tab="plan"><span class="ti">☰</span><span>Program</span></a>
-    <a href="#train"    data-tab="train"><span class="ti">◉</span><span>Coach</span></a>
-    <a href="#log"      data-tab="log"><span class="ti">▤</span><span>Log</span></a>
-    <a href="#progress" data-tab="progress"><span class="ti">◴</span><span>Results</span></a>
-    <a href="#settings" data-tab="settings"><span class="ti">⚙</span><span>Settings</span></a>
+  <nav class="tabs" id="tabs" aria-label="Main">
+    <a href="#home" data-tab="home"><svg viewBox="0 0 24 24" class="ico"><path d="M4 11l8-7 8 7v8.5a1 1 0 0 1-1 1h-4.5V14h-5v6.500H5a1 1 0 0 1-1-1z"/></svg><span>Today</span></a>
+    <a href="#plan" data-tab="plan"><svg viewBox="0 0 24 24" class="ico"><rect x="4" y="5" width="16" height="15.5" rx="3"/><path d="M4 10h16M8.5 3v4M15.5 3v4M9 15l2.2 2.200L15.5 13"/></svg><span>Program</span></a>
+    <a href="#train" data-tab="train"><svg viewBox="0 0 24 24" class="ico"><circle cx="12" cy="7.6" r="2.3"/><path d="M7.5 18c0-4 1.7-6 4.5-6s4.5 2 4.5 6M3.5 8V5.500a2 2 0 0 1 2-2H8M16 3.500h2.500a2 2 0 0 1 2 2V8M20.5 16v2.500a2 2 0 0 1-2 2H16M8 20.500H5.500a2 2 0 0 1-2-2V16"/></svg><span>Coach</span></a>
+    <a href="#progress" data-tab="progress"><svg viewBox="0 0 24 24" class="ico"><path d="M5 20v-6M12 20V4.500M19 20v-9.5" stroke-width="3"/></svg><span>Results</span></a>
   </nav>
 
-  <div id="toast" class="toast" hidden></div>
+  <div id="toast" class="toast" role="status" hidden></div>
 </div>
 
 <script type="module" src="./js/app.js"></script>

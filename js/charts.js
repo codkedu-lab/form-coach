@@ -77,13 +77,20 @@ export function ranked(rows, none) {
     <div class="fbar-track"><div class="fbar-fill" style="width:${Math.round(100 * r.count / max)}%"></div></div><div class="fbar-n">${r.count}</div></div>`).join('')}</div>`;
 }
 
-/* Progress ring for a weekly target. */
-export function ring(value, target, label, sub) {
-  const pct = target > 0 ? Math.min(1, value / target) : 0, R = 34, C = 2 * Math.PI * R;
-  return `<div class="ring-wrap"><svg viewBox="0 0 80 80" class="ring" role="img" aria-label="${esc(label)} ${esc(value)} of ${esc(target)}">
-      <circle cx="40" cy="40" r="${R}" class="ring-bg"/>${pct ? `<circle cx="40" cy="40" r="${R}" class="ring-fg" stroke-dasharray="${(C * pct).toFixed(1)} ${C.toFixed(1)}" transform="rotate(-90 40 40)"/>` : ''}
-      <text x="40" y="38" class="ring-v" text-anchor="middle">${esc(value)}</text><text x="40" y="52" class="ring-t" text-anchor="middle">/ ${esc(target)}</text></svg>
-    <div class="ring-label">${esc(label)}</div><div class="ring-sub">${esc(sub || '')}</div></div>`;
+/* Weekly targets as rings, one inside the other. items: [value, target, label] */
+export function rings(items) {
+  return `<svg viewBox="0 0 108 108" class="rings" role="img" aria-label="${items.map(([v, t, l]) => `${esc(l)}: ${esc(v)} of ${esc(t)}`).join(', ')}">${items.map(([v, t], i) => {
+    const r = 47 - i * 15, C = 2 * Math.PI * r, pct = t > 0 ? Math.min(1, v / t) : 0;
+    return `<circle cx="54" cy="54" r="${r}" class="r${i} bg"/>${pct ? `<circle cx="54" cy="54" r="${r}" class="r${i}" stroke-dasharray="${(C * pct).toFixed(1)} ${C.toFixed(1)}" transform="rotate(-90 54 54)"/>` : ''}`;
+  }).join('')}</svg>`;
+}
+
+/* A score out of 100. */
+export function gauge(value, label, cls) {
+  const C = 2 * Math.PI * 43;
+  return `<svg viewBox="0 0 100 100" class="gauge" role="img" aria-label="${esc(label)}: ${value == null ? 'none' : `${esc(value)} of 100`}"><circle cx="50" cy="50" r="43" class="bg"/>
+    ${value ? `<circle cx="50" cy="50" r="43" class="${cls}" stroke-dasharray="${(C * value / 100).toFixed(1)} ${C.toFixed(1)}" transform="rotate(-90 50 50)"/>` : ''}
+    <text x="50" y="55" text-anchor="middle">${value == null ? '–' : esc(value)}</text><text x="50" y="69" class="cap" text-anchor="middle">${esc(label)}</text></svg>`;
 }
 
 /* One tooltip for every chart on the page. */

@@ -14,7 +14,7 @@ export const GOALS = {
     why: 'Heavy weights and few reps on the big lifts, because heavy loads build the most strength.' },
   muscle: { label: 'Build muscle', main: [3, 6, 10, 2, 120], acc: [3, 8, 12, 1, 90], iso: [3, 10, 15, 1, 75], cardio: 0, extra: [],
     why: 'More total sets, taken close to your limit.' },
-  recomp: { label: 'Build muscle and lose fat together', main: [3, 5, 8, 2, 150], acc: [3, 8, 12, 1, 90], iso: [3, 10, 15, 1, 60], cardio: 10, extra: [],
+  recomp: { label: 'Build muscle, lose fat', main: [3, 5, 8, 2, 150], acc: [3, 8, 12, 1, 90], iso: [3, 10, 15, 1, 60], cardio: 10, extra: [],
     why: 'Enough hard sets to grow, with a little cardio. For this one, food decides as much as training: plenty of protein, and only a small calorie cut or none.' },
   fatloss: { label: 'Lose fat', main: [3, 6, 8, 2, 120], acc: [3, 8, 12, 2, 75], iso: [2, 12, 15, 1, 60], cardio: 20, extra: [],
     why: 'Challenging weights so you keep muscle, plus cardio. Fat loss itself comes mostly from what you eat.' },
@@ -36,7 +36,7 @@ export const DEFAULT_PROFILE = { goal: 'strength', second: 'fatloss', focus: [],
  * better pull-ups, more shoulders, lats and arms, and quad-focused leg work. */
 export const MY_PROFILE = { ...DEFAULT_PROFILE, goal: 'strength', second: 'recomp', focus: ['Back', 'Shoulders', 'Arms'], legs: 'quads',
   target: { type: 'improve', name: 'Pull-Up', by: null } };
-export const LEGS = { balanced: 'Balanced', quads: 'More front of thigh (quads)', glutes: 'More glutes and hamstrings' };
+export const LEGS = { balanced: 'Balanced', quads: 'More quads', glutes: 'More glutes' };
 export const AVOID = { back: 'Lower back', knees: 'Knees', shoulders: 'Shoulders' };
 
 /* Two goals become one set of numbers: the first decides how you lift, the

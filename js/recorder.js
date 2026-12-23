@@ -86,8 +86,8 @@ export class Recorder {
     };
     box(24, hud.countLabel, hud.count, 76); box(w - 194, 'form', hud.score, 58);
 
-    if (hud.cue) this.banner(hud.cue.text, 108, hud.cue.severity === 'danger' ? '#ff5c5c' : '#ffb020', '#1c1200', font, pill);
-    if (hud.cue?.severity === 'danger') { ctx.strokeStyle = '#ff5c5c'; ctx.lineWidth = 16; ctx.strokeRect(8, 8, w - 16, h - 16); }
+    if (hud.cue) this.banner(hud.cue.text, 108, hud.cue.severity === 'danger' ? '#ff453a' : '#ff9f0a', '#1c1200', font, pill);
+    if (hud.cue?.severity === 'danger') { ctx.strokeStyle = '#ff453a'; ctx.lineWidth = 16; ctx.strokeRect(8, 8, w - 16, h - 16); }
     if (this.caption && performance.now() < this.caption.until) this.banner(`Coach: ${this.caption.text}`, null, 'rgba(0,0,0,.72)', '#fff', font, pill, h - 214);
   }
 
