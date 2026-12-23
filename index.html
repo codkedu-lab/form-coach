@@ -13,8 +13,8 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="Form Coach">
 <link rel="manifest" href="./manifest.json">
-<link rel="apple-touch-icon" href="./icons/icon-192.png">
-<link rel="icon" href="./icons/icon-192.png">
+<link rel="apple-touch-icon" href="./icons/coach-192.png">
+<link rel="icon" href="./icons/coach-192.png">
 <link rel="stylesheet" href="./css/app.css">
 </head>
 <body>
@@ -29,14 +29,16 @@
     </header>
 
     <div class="card" id="home-install" hidden></div>
+    <div class="cols"><div>
     <div class="card" id="home-plan"></div>
     <div class="card week" id="home-rings"></div>
-
+    </div><div>
     <h2 class="sec">Quick start</h2>
     <div class="group" id="home-exercises"></div>
 
     <h2 class="sec" id="home-recent-title">Recent</h2>
     <div id="home-recent" class="group"></div>
+    </div></div>
   </section>
 
   <!-- ===================== PROGRAM ===================== -->
@@ -45,10 +47,13 @@
       <div><p class="eyebrow" id="plan-goal"></p><h1>Program</h1></div>
       <button class="capsule" id="plan-edit">Edit goal</button>
     </header>
+    <div class="cols"><div>
     <div class="card" id="plan-target" hidden></div>
     <div id="plan-today"></div>
+    </div><div>
     <div id="plan-cardio"></div>
     <div id="plan-week"></div>
+    </div></div>
   </section>
 
   <dialog class="sheet" id="sheet-goal" aria-labelledby="sheet-goal-title">
@@ -116,12 +121,14 @@
       <nav class="navbar"><button class="text back" id="setup-back"><svg viewBox="0 0 24 24" class="ico"><path d="M15 5l-7 7 7 7"/></svg>Back</button></nav>
       <header class="top"><div><h1 id="setup-name">Exercise</h1><p class="tagline" id="setup-pattern"></p></div></header>
 
+    <div class="cols"><div>
       <div class="card shotcard">
         <div id="setup-diagram"></div>
         <div><h3 id="setup-viewname"></h3><p id="setup-text"></p></div>
       </div>
 
       <div class="card" id="setup-load" hidden></div>
+    </div><div>
       <div class="card" id="setup-brief"></div>
 
       <div class="group">
@@ -132,6 +139,7 @@
         <details class="li-more" id="setup-note" hidden></details>
       </div>
       <p class="foot">Private: the video never leaves this phone.</p>
+    </div></div>
 
       <div class="dock"><p class="status" id="setup-status" role="status"></p>
         <button class="btn primary" id="setup-start">Start camera</button></div>
@@ -170,13 +178,16 @@
     <div id="train-result" hidden>
       <nav class="navbar"><button class="text" id="result-discard">Discard</button></nav>
       <header class="top"><div><h1>Set complete</h1><p class="tagline" id="result-name"></p></div></header>
+    <div class="cols"><div>
       <div class="card result-head" id="result-head"></div>
       <div class="card" id="result-faults"></div>
       <div class="card" id="result-load"></div>
+    </div><div>
       <div class="card" id="result-video" hidden></div>
       <div class="card" id="result-posture"></div>
       <div class="card" id="result-quad" hidden></div>
       <div class="card" id="result-reps"></div>
+    </div></div>
       <div class="dock two"><button class="btn tinted" id="result-save">Save</button>
         <button class="btn primary" id="result-again">Save + next set</button></div>
     </div>
@@ -187,6 +198,7 @@
     <nav class="navbar"><a class="text back" href="#train"><svg viewBox="0 0 24 24" class="ico"><path d="M15 5l-7 7 7 7"/></svg>Coach</a></nav>
     <header class="top"><div><h1>Log by hand</h1><p class="tagline">For lifts the camera did not watch.</p></div></header>
 
+    <div class="cols"><div>
     <form id="lift-form">
       <div class="group">
         <label class="li" for="lift-name"><span>Exercise</span><input list="lift-names" id="lift-name" name="lift-name" placeholder="Bench Press" autocomplete="off" required></label>
@@ -202,9 +214,10 @@
       <div class="pad"><button class="btn primary" type="submit">Add to log</button></div>
       <p class="status" id="lift-status" role="status"></p>
     </form>
-
+    </div><div>
     <h2 class="sec">Logged</h2>
     <div id="log-list" class="group"></div>
+    </div></div>
   </section>
 
   <!-- ===================== RESULTS ===================== -->
@@ -247,6 +260,7 @@
     <nav class="navbar"><a class="text back" href="#home"><svg viewBox="0 0 24 24" class="ico"><path d="M15 5l-7 7 7 7"/></svg>Today</a></nav>
     <header class="top"><div><h1>Settings</h1></div></header>
 
+    <div class="cols"><div>
     <h2 class="sec">Coach</h2>
     <div class="group">
       <label class="li"><span>Speak corrections</span><input type="checkbox" class="toggle" id="set-voice"></label>
@@ -273,6 +287,7 @@
     <p class="status" id="data-status" role="status"></p>
     <p class="foot">Everything is stored only on this phone. Clearing your browser data deletes it, so keep a backup.</p>
 
+    </div><div>
     <h2 class="sec">The science behind this app</h2>
     <div class="group" id="science"></div>
     <p class="foot">The latest research we found for each rule, and how sure we can be.</p>
@@ -282,6 +297,7 @@
       <p><strong>This is not medical advice.</strong> A camera cannot see your spine, your joints or your pain. If a movement hurts, stop. New to barbell training? Ask a human coach to watch your first sessions.</p>
       <p class="hint">Body tracking by Google MediaPipe, running on this phone. Works with no internet. <span id="about-engine"></span></p>
     </div>
+    </div></div>
   </section>
 
   <!-- ===================== NAV ===================== -->

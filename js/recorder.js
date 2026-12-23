@@ -20,8 +20,9 @@ export class Recorder {
   /* aspect = height / width of what you see on screen. */
   async start(aspect, withSound, onLimit) {
     this.canvas = document.createElement('canvas');
-    this.canvas.width = WIDTH;
-    this.canvas.height = Math.round(WIDTH * Math.min(2.2, Math.max(0.5, aspect)) / 2) * 2;
+    const width = aspect < 0.8 ? 1280 : WIDTH;   // a wide picture needs more pixels across
+    this.canvas.width = width;
+    this.canvas.height = Math.round(width * Math.min(2.2, Math.max(0.5, aspect)) / 2) * 2;
     this.ctx = this.canvas.getContext('2d', { alpha: false });
     this.ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
     const stream = this.canvas.captureStream(30);

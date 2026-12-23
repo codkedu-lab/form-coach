@@ -155,3 +155,8 @@ Close the app completely and reopen it. That makes it fetch the new version.
 - **Nothing you do is uploaded.** There is nowhere for it to go.
 - **The battery.** Camera and model together use a lot of power. Plug in for long
   sessions.
+
+**The icon on my home screen is still the old one**
+Android refreshes app icons slowly. To get it now: tap the **gear**, then **Copy a
+backup**, and paste it somewhere safe. Then remove the app from your home screen and
+add it again from Chrome.

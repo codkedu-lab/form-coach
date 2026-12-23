@@ -409,12 +409,21 @@ function loop() {
   }
 }
 
+/* How the camera picture fills a space. On a tall phone it fills it all. On an
+ * unfolded or sideways phone that would cut off your head and feet, so there the
+ * whole picture is shown instead. */
+function fit(w, h, vw, vh) {
+  const cover = Math.max(w / vw, h / vh), whole = Math.min(w / vw, h / vh);
+  const lostHeight = 1 - h / (vh * cover), lostWidth = 1 - w / (vw * cover);
+  return lostHeight > 0.06 || lostWidth > 0.32 ? whole : cover;
+}
+
 /* Draw the camera picture (optional) and the skeleton to fill a w × h area. The
  * screen and the recording use the same code, so they can never disagree. */
 function paint(ctx, w, h, video, state, picture) {
   const vw = video.videoWidth, vh = video.videoHeight;
   if (!vw) return;
-  const scale = Math.max(w / vw, h / vh);
+  const scale = fit(w, h, vw, vh);
   const ox = (w - vw * scale) / 2, oy = (h - vh * scale) / 2;
   const mirrored = document.querySelector('.stage').classList.contains('mirror');
   if (picture) {
@@ -429,7 +438,7 @@ function paint(ctx, w, h, video, state, picture) {
   const worst = state.activeFaults[0];
   const colour = !state.ok ? 'rgba(255,255,255,.45)'
     : worst?.severity === 'danger' ? '#ff453a' : worst ? '#ff9f0a' : '#30d158';
-  const size = w / 410;
+  const size = Math.max(0.8, vh * scale / 860);
   const seen = (p) => p && (p.visibility ?? 1) >= 0.4;
 
   ctx.lineWidth = 4 * size; ctx.strokeStyle = colour; ctx.lineCap = 'round';
@@ -454,6 +463,7 @@ function draw(video, state) {
   if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) {
     cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr);
   }
+  if (video.videoWidth) video.style.objectFit = fit(w, h, video.videoWidth, video.videoHeight) * video.videoHeight > h - 1 && fit(w, h, video.videoWidth, video.videoHeight) * video.videoWidth > w - 1 ? 'cover' : 'contain';
   const ctx = cv.getContext('2d');
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.clearRect(0, 0, w, h);
@@ -465,9 +475,10 @@ function draw(video, state) {
 async function startRecording() {
   if (recorder.active || !session.running) return;
   if (!Recorder.supported()) { toast('This browser cannot record. Update your phone, or use Safari or Chrome.'); return; }
-  const box = $('overlay');
+  const box = $('overlay'), cam = $('cam');
+  const shape = cam.style.objectFit === 'contain' ? cam.videoHeight / cam.videoWidth : box.clientHeight / box.clientWidth;   // no black bars in the video
   try {
-    await recorder.start(box.clientHeight / box.clientWidth, !!store.settings().recordSound, () => { toast('Stopped at 10 minutes'); stopRecording(); });
+    await recorder.start(shape, !!store.settings().recordSound, () => { toast('Stopped at 10 minutes'); stopRecording(); });
   } catch { toast('Recording could not start on this phone.'); return; }
   $('btn-rec').classList.add('on'); $('btn-rec').setAttribute('aria-pressed', 'true');
 }
@@ -900,6 +911,7 @@ function renderProgress() {
       ${tile('Posture score', t.score == null ? '–' : Math.round(t.score), change(t.score, tp?.score))}
       ${t.minutes || f.kind === 'cardio' ? tile('Cardio minutes', t.minutes, change(t.minutes, tp?.minutes)) : ''}
     </div>
+    <div class="cards">
     ${!all.length ? card('Nothing here yet', '', '<p class="hint">Do your first set and your results appear here.</p>') : ''}
     ${f.name && best[0]?.max ? card('My strength', `Best estimated one-rep max ${per}, in ${u}. Tap a point for its value.`, charts.line(series((b) => (b.max ? inUnit(b.max) : null)), { unit: u, title: 'Estimated one-rep max', goal: goalKg })) : ''}
     ${!all.length ? '' : f.kind === 'cardio' ? card('Cardio', `Minutes ${per}`, charts.columns(series((b) => b.minutes), { unit: 'min', title: 'Cardio minutes' }))
@@ -916,7 +928,7 @@ function renderProgress() {
     }).join('')}
     ${best.length && !f.name ? card('My best results', '', `<div class="group pics">${best.slice(0, 6).map((r) => `<button class="li" data-name="${esc(r.name)}">${badge(groupOf(r.name))}<span class="li-main"><b>${esc(r.name)}</b><small>${niceDate(r.date)} · ${result(r)}</small></span>
       ${r.max ? `<span class="right"><span><b>${Math.round(planner.fromKg(r.max, u))} ${u}</b><small>one rep, est.</small></span></span>` : ''}${icon('chevron')}</button>`).join('')}</div>`) : ''}
-    ${rs.length ? card('All results', `${rs.length} in this period`, `<div class="hist group pics">${rs.slice(0, 5).map(histRow).join('')}${rs.length > 5 ? `<details class="li-more hist-more"><summary><b>Show ${rs.length > 60 ? 'the newest 60' : 'all'}</b></summary></details>${rs.slice(5, 60).map((r) => histRow(r).replace('class="li"', 'class="li later"')).join('')}` : ''}</div>`) : ''}`;
+    ${rs.length ? card('All results', `${rs.length} in this period`, `<div class="hist group pics">${rs.slice(0, 5).map(histRow).join('')}${rs.length > 5 ? `<details class="li-more hist-more"><summary><b>Show ${rs.length > 60 ? 'the newest 60' : 'all'}</b></summary></details>${rs.slice(5, 60).map((r) => histRow(r).replace('class="li"', 'class="li later"')).join('')}` : ''}</div>`) : ''}</div>`;
   renderTarget($('d-target'));
 }
 
