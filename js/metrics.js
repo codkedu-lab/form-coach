@@ -81,14 +81,20 @@ export class Metrics {
     this.view = new ViewDetector();
     this.wobbles = {};
     this.armSide = 'L';
+    this.jerk = { L: 0, R: 0 };
+    this.elbowPast = { L: [], R: [] };
     this.frontLeg = 'L';
     this.legVotes = 0;
+    this.jerk = { L: 0, R: 0 };
+    this.elbowPast = { L: [], R: [] };
   }
 
   reset() {
     this.view.reset();
     for (const w of Object.values(this.wobbles)) w.reset();
     this.legVotes = 0;
+    this.jerk = { L: 0, R: 0 };
+    this.elbowPast = { L: [], R: [] };
   }
 
   track(name, value, t, ms = 1600) {
@@ -164,8 +170,18 @@ export class Metrics {
     const arm = { L: v(13) + v(15), R: v(14) + v(16) };
     const other = this.armSide === 'L' ? 'R' : 'L';
     const rng = { L: rangeL, R: rangeR };
-    if (rng[other] > 40 && rng[other] > 1.6 * rng[this.armSide]) this.armSide = other;
-    else if (arm[other] > arm[this.armSide] + 0.5 && rng[this.armSide] < 1.6 * rng[other]) this.armSide = other;
+    // A hidden arm gives itself away by jumping about, so measure how jerky each
+    // one is and trust the smooth one, as long as it is also moving.
+    for (const q of ['L', 'R']) {
+      const now = m[`elbow${q}`], h = this.elbowPast[q];
+      if (now == null) continue;
+      if (h.length === 2) this.jerk[q] += 0.08 * (Math.abs(now - 2 * h[1] + h[0]) - this.jerk[q]);
+      h.push(now); if (h.length > 2) h.shift();
+    }
+    const calmer = this.jerk[other] * 1.7 < this.jerk[this.armSide] && rng[other] > 0.55 * rng[this.armSide];
+    const working = rng[other] > 40 && rng[other] > 1.6 * rng[this.armSide] && this.jerk[other] < 1.7 * this.jerk[this.armSide] + 2;
+    const clearer = arm[other] > arm[this.armSide] + 0.5 && rng[this.armSide] < 1.6 * rng[other];
+    if (calmer || working || clearer) this.armSide = other;
     const legSide = v(25) + v(27) >= v(26) + v(28) ? 'L' : 'R';
     m.armSide = this.armSide;
     const sideOn = m.view === 'side';
@@ -180,6 +196,9 @@ export class Metrics {
     };
     pair('elbow', this.armSide); pair('armpit', this.armSide);
     pair('knee', legSide); pair('hip', legSide); pair('ankle', legSide);
+
+    // Under a barbell the plates hide the near hip; the far one usually stays in view.
+    m.hipOpen = Math.max(m.hipL ?? 0, m.hipR ?? 0) || null;
 
     // Which leg is in front? The one whose foot is further along the way the
     // toes point. Used by lunges and split squats.
@@ -256,6 +275,7 @@ export class Metrics {
       ? (hand.y < shoulderMid.y && m.elbow > 160) : null;
 
     // --- left vs right balance ---
+    for (const q of ['L', 'R']) m[`handHeight${q}`] = safeRatio(W[q] && H[q] ? H[q].y - W[q].y : null, torsoLen);
     m.handDiff = safeRatio(W.L && W.R ? Math.abs(W.L.y - W.R.y) : null, torsoLen);
     m.shoulderHeightDiff = safeRatio(S.L && S.R ? Math.abs(S.L.y - S.R.y) : null, torsoLen);
     m.hipHeightDiff = safeRatio(H.L && H.R ? Math.abs(H.L.y - H.R.y) : null, torsoLen);
@@ -272,6 +292,7 @@ export class Metrics {
 
     // --- scale, for drawing and for "are you far enough away" ---
     m.torsoLen = torsoLen;
+    m.bodySize = Math.max(torsoLen, (shoulderSpan || 0) * 1.3, dist(H[legSide], K[legSide]) || 0);
     m.bodyX = shoulderMid ? shoulderMid.x : null;
     m.bodyY = shoulderMid ? shoulderMid.y : null;
     m.bodyHeightFrac = (NOSE && ankleMid) ? Math.abs(ankleMid.y - NOSE.y) : null;

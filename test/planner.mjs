@@ -24,22 +24,38 @@ r = s([lift('Dumbbell Lateral Raise', '2026-12-20', 8, 15)], [], 'Dumbbell Later
 r = s([lift('Barbell Bench Press', '2026-12-20', 135, 6, 3, { unit: 'lb' })], [], 'Barbell Bench Press', T, 'lb'); ok('works in pounds', r.weight === 140, String(r.weight));
 r = s([lift('Weighted Pull-Up', '2026-12-20', 0, 12)], [], 'Weighted Pull-Up', { lo: 8, hi: 12, rir: 2 }); ok('bodyweight pull-ups earn added weight', r.weight === 2.5);
 
-let combos = 0, broken = [];
-for (const goal of Object.keys(P.GOALS)) for (const days of [2, 3, 4, 5, 6]) for (const minutes of [30, 45, 60, 75, 90]) for (const equip of ['gym', 'db'])
-  for (const avoid of [[], ['back'], ['knees'], ['shoulders'], ['back', 'knees', 'shoulders']]) for (const block of [0, 1, 5]) {
-    combos++; const prof = { goal, days, minutes, equip, avoid }; const w = P.buildWeek(prof, block);
+r = s([lift('Barbell Bench Press', '2026-12-20', 91, 6)], [], 'Barbell Bench Press', T); ok('suggests a weight you can load', r.weight === 92.5, String(r.weight));
+
+let combos = 0; const broken = new Set();
+const targets = [null, { type: 'lift', name: 'Deadlift', kg: 200 }, { type: 'reps', name: 'Pull-Up', reps: 15 }, { type: 'hold', name: 'Front Plank', seconds: 180 }, { type: 'lift', name: 'Dumbbell Hammer Curl', kg: 30 }, { type: 'weight', kg: 70 }];
+for (const goal of Object.keys(P.GOALS)) for (const second of [null, 'fatloss', 'power', 'strongman', 'core']) for (const days of [2, 3, 4, 5, 6]) for (const minutes of [30, 45, 60, 90])
+  for (const equip of ['gym', 'db']) for (const avoid of [[], ['back'], ['knees'], ['back', 'knees', 'shoulders']]) for (const [ti, target] of targets.entries()) {
+    combos++; const focus = ti % 2 ? ['Chest', 'Core'] : ti === 2 ? ['Back'] : [];
+    const prof = { goal, second, days, minutes, equip, avoid, target, focus }; const w = P.buildWeek(prof, combos % 6);
     const tag = JSON.stringify(prof);
-    if (w.length !== days) broken.push('days ' + tag);
+    if (w.length !== days) broken.add('days ' + tag);
     for (const d of w) {
-      if (d.items.length < 2) broken.push(`only ${d.items.length} items ${d.title} ${tag}`);
-      if (d.minutes > minutes + 8) broken.push(`${d.minutes}min ${d.title} ${tag}`);
-      if (new Set(d.items.map((i) => i.name)).size !== d.items.length) broken.push('duplicate ' + tag);
+      if (d.items.length < 2) broken.add(`${d.items.length} items ${d.title} ${tag}`);
+      if (d.minutes > minutes + 5) broken.add(`${d.minutes} min ${d.title} ${tag}`);
+      if (new Set(d.items.map((x) => x.name)).size !== d.items.length) broken.add('duplicate ' + tag);
+      if (d.items.some((x) => !(x.lo > 0) || x.hi < x.lo || !x.sets)) broken.add('range ' + tag);
     }
+    if (P.isLiftTarget(target) && w.filter((d) => d.items.some((x) => x.name === target.name)).length !== 2) broken.add('target not twice ' + tag);
   }
-ok(`${combos} program settings all give a sane week`, !broken.length, broken.slice(0, 4).join(' | '));
+ok(`${combos} program settings all give a sane week`, !broken.size, `${broken.size} ${[...broken].slice(0, 4).join(' | ')}`);
 const wk = P.buildWeek(P.DEFAULT_PROFILE); const sets = P.weeklySets(wk);
 ok('default week gives big muscles about 10 sets', ['Quads', 'Hamstrings', 'Glutes', 'Back', 'Chest', 'Shoulders'].every((m) => sets[m] >= 8), JSON.stringify(sets));
-for (const d of wk) console.log(`      ${d.title} (${d.minutes} min): ${d.items.map((i) => `${i.name} ${i.sets}x${i.lo}-${i.hi}`).join(', ')}${d.cardio ? `, cardio ${d.cardio} min` : ''}`);
+const show = (t, w) => { console.log(`   ${t}`); for (const d of w) console.log(`      ${d.title} (${d.minutes} min): ${d.items.map((x) => `${x.name} ${x.sets}x${x.lo}-${x.hi}${x.unit === 's' ? 's' : ''}`).join(', ')}${d.cardio ? `, cardio ${d.cardio}` : ''}`); };
+show('stronger + lose fat', wk);
+show('target: deadlift 200', P.buildWeek({ ...P.DEFAULT_PROFILE, second: null, target: targets[1] }));
+show('power', P.buildWeek({ ...P.DEFAULT_PROFILE, goal: 'power', second: null }));
+const f0 = P.weeklySets(P.buildWeek({ ...P.DEFAULT_PROFILE, second: null, minutes: 90 })), f1 = P.weeklySets(P.buildWeek({ ...P.DEFAULT_PROFILE, second: null, minutes: 90, focus: ['Chest'] }));
+ok('focus on chest gives chest more sets', f1.Chest > f0.Chest, `${f0.Chest} -> ${f1.Chest}`);
+r = s([lift('Pull-Up', '2026-12-20', 0, 8)], [], 'Pull-Up', { lo: 8, hi: 15, rir: 1, noLoad: true }); ok('reps target: never adds weight', r.weight === 0 && /try 9/.test(r.why), r.why);
+const db = { sessions: [], lifts: [['2026-11-01', 150], ['2026-11-15', 155], ['2026-12-01', 160], ['2026-12-20', 165]].map(([d, k]) => lift('Deadlift', d, k, 1, 1)), body: [] };
+let st = P.targetStatus(db, { type: 'lift', name: 'Deadlift', kg: 200, by: '2027-02-01' }, '2026-12-23'); ok('target: finds your progress and says when you are behind', Math.round(st.now) === 165 && /Behind/.test(st.text), st.text);
+st = P.targetStatus(db, { type: 'lift', name: 'Deadlift', kg: 160 }, '2026-12-23'); ok('target reached', st.reached);
+ok('warns about losing weight too fast', /safer/.test(P.targetWarning({ ...db, body: [{ date: '2026-12-20', kg: 90 }] }, { type: 'weight', kg: 80, by: '2027-01-20' }, '2026-12-23')));
 
 const plan = P.newPlan({}, '2026-12-01');
 P.markDone(plan, '2026-12-01', P.current(plan, '2026-12-01').session.items[0].id);

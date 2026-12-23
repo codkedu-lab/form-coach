@@ -42,6 +42,7 @@ export class Coach {
   enabled() { return this.available && this.getSettings().voice !== false; }
 
   say(text, { interrupt = false, rate = 1.05 } = {}) {
+    if (text) this.onSay?.(text);          // captions in a recording, even with the voice off
     if (!this.enabled() || !text) return;
     try {
       if (interrupt) speechSynthesis.cancel();
@@ -57,7 +58,6 @@ export class Coach {
   /* A form correction. Held back so you are not nagged every frame, and the
    * same cue is not repeated for several seconds. */
   cue(id, text, { interrupt = false, urgent = false } = {}) {
-    if (!this.enabled()) return false;
     const now = Date.now();
     const gap = urgent ? 1400 : (this.getSettings().cueGapMs ?? 3200);
     const repeatGap = urgent ? 4000 : Math.max(7000, gap * 2.2);

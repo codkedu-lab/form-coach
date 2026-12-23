@@ -1,105 +1,103 @@
-/* charts.js — small hand-drawn SVG charts.
- *
- * Deliberately no charting library: fewer moving parts, works offline, and the
- * whole thing stays readable.
- */
+/* charts.js — small hand-drawn SVG charts. No library, works offline.
+ * Every bar and point can be tapped or reached by keyboard for its exact value
+ * (see bindTips), and each chart has the same numbers as a table under it. */
 
-const esc = (s) => String(s).replace(/[&<>"']/g, (c) =>
-  ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+export const empty = (msg) => `<p class="chart-empty">${esc(msg)}</p>`;
+const W = 340, H = 170, P = { l: 38, r: 10, t: 16, b: 24 };
+export const compact = (v) => (v >= 10000 ? `${+(v / 1000).toFixed(1)}K` : v.toLocaleString('en', { maximumFractionDigits: v < 10 ? 1 : 0 }));
 
-/* Bars of weekly volume, with a dashed line showing your weekly target. */
-export function weeklyBars(rows, { target = null, unit = '' } = {}) {
-  if (!rows.length) return empty('No weeks logged yet.');
-  const W = 320, H = 150, pad = { l: 6, r: 6, t: 14, b: 22 };
-  const max = Math.max(target || 0, ...rows.map((r) => r.value), 1) * 1.15;
-  const iw = W - pad.l - pad.r;
-  const bw = Math.max(6, Math.min(34, (iw / rows.length) * 0.62));
-  const step = iw / rows.length;
-  let s = `<svg viewBox="0 0 ${W} ${H}" class="chart" role="img" aria-label="Weekly volume">`;
-  if (target) {
-    const y = pad.t + (H - pad.t - pad.b) * (1 - target / max);
-    s += `<line x1="${pad.l}" y1="${y.toFixed(1)}" x2="${W - pad.r}" y2="${y.toFixed(1)}" class="target-line"/>`;
-    s += `<text x="${W - pad.r}" y="${(y - 4).toFixed(1)}" class="target-label" text-anchor="end">target ${esc(target)}</text>`;
-  }
+function niceTop(v) {
+  const p = 10 ** Math.floor(Math.log10(Math.max(v, 1)));
+  return [1, 2, 4, 5, 10].map((k) => k * p).find((x) => x >= v);
+}
+function frame(lo, hi, label) {
+  const y = (v) => P.t + (H - P.t - P.b) * (1 - (v - lo) / (hi - lo));
+  let s = `<svg viewBox="0 0 ${W} ${H}" class="chart" role="group" aria-label="${esc(label)}">`;
+  for (const v of [lo, (lo + hi) / 2, hi]) s += `<line x1="${P.l}" x2="${W - P.r}" y1="${y(v)}" y2="${y(v)}" class="grid"/><text x="${P.l - 6}" y="${y(v) + 3}" class="axis" text-anchor="end">${compact(v)}</text>`;
+  return { s, y };
+}
+const table = (rows, unit) => `<details class="nums"><summary>See the numbers</summary><table>${rows.map((r) =>
+  `<tr><td>${esc(r.label)}</td><td>${r.value == null ? '–' : esc(r.value.toLocaleString('en', { maximumFractionDigits: 1 }))} ${r.value == null ? '' : esc(unit)}</td></tr>`).join('')}</table></details>`;
+const xLabel = (rows, i) => { const every = Math.ceil(rows.length / 6); return (rows.length - 1 - i) % every === 0; };
+const hit = (x, w, r, unit) => `<rect x="${x}" y="0" width="${w}" height="${H}" class="hit" tabindex="0" role="img" aria-label="${esc(r.label)}: ${esc(r.value)} ${esc(unit)}" data-v="${esc(r.value.toLocaleString('en', { maximumFractionDigits: 1 }))} ${esc(unit)}" data-l="${esc(r.label)}"/>`;
+
+/* rows: [{ label, short, value }] */
+export function columns(rows, { unit = '', title = '' } = {}) {
+  if (!rows.some((r) => r.value)) return empty('Nothing recorded for this choice yet.');
+  const { s: head, y } = frame(0, niceTop(Math.max(...rows.map((r) => r.value))), title);
+  const step = (W - P.l - P.r) / rows.length, bw = Math.min(24, Math.max(2, step - 2));
+  let s = head;
   rows.forEach((r, i) => {
-    const h = (H - pad.t - pad.b) * (r.value / max);
-    const x = pad.l + i * step + (step - bw) / 2;
-    const y = H - pad.b - h;
-    const hit = target && r.value >= target;
-    s += `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${bw.toFixed(1)}" height="${Math.max(1, h).toFixed(1)}" rx="3" class="bar ${hit ? 'bar-hit' : ''}"><title>${esc(r.label)}: ${esc(r.value)}${esc(unit)}</title></rect>`;
-    if (r.value > 0) s += `<text x="${(x + bw / 2).toFixed(1)}" y="${(y - 3).toFixed(1)}" class="bar-value" text-anchor="middle">${esc(r.value)}</text>`;
-    s += `<text x="${(x + bw / 2).toFixed(1)}" y="${H - 7}" class="axis" text-anchor="middle">${esc(r.short)}</text>`;
+    const x = P.l + i * step, bx = x + (step - bw) / 2, top = y(r.value), q = Math.min(4, bw / 2, y(0) - top);
+    s += '<g class="pt">';
+    if (r.value) s += `<path class="bar" d="M${bx} ${y(0)}V${top + q}q0 ${-q} ${q} ${-q}h${bw - 2 * q}q${q} 0 ${q} ${q}V${y(0)}z"/>`;
+    if (xLabel(rows, i)) s += `<text x="${x + step / 2}" y="${H - 7}" class="axis" text-anchor="middle">${esc(r.short)}</text>`;
+    s += `${hit(x, step, r, unit)}</g>`;
   });
-  return `${s}</svg>`;
+  return `${s}</svg>${table(rows, unit)}`;
 }
 
-/* A calendar of dots — one per day — so consistency is visible at a glance. */
+/* A line over time. Stretches without data are skipped, never drawn as zero. */
+export function line(rows, { unit = '', title = '', lo = null, hi = null, goal = null } = {}) {
+  const pts = rows.map((r, i) => ({ ...r, i })).filter((r) => r.value != null);
+  if (!pts.length) return empty('Nothing recorded for this choice yet.');
+  if (pts.length === 1) return `<p class="big">${esc(pts[0].value.toLocaleString('en', { maximumFractionDigits: 1 }))} ${esc(unit)}</p>${empty('One more result and a line appears here.')}`;
+  const vals = [...pts.map((p) => p.value), ...(goal ? [goal] : [])];
+  if (lo == null) {
+    const a = Math.min(...vals), b = Math.max(...vals), pad = Math.max((b - a) * 0.15, b * 0.02, 1);
+    const st = niceTop((b - a + 2 * pad) / 2) || 1; lo = Math.max(0, Math.floor((a - pad) / st) * st); hi = lo + 2 * st; while (hi < b) hi += 2 * st;
+  }
+  const { s: head, y } = frame(lo, hi, title);
+  const step = (W - P.l - P.r) / rows.length, x = (i) => P.l + (i + 0.5) * step;
+  let s = head;
+  if (goal) s += `<line x1="${P.l}" x2="${W - P.r}" y1="${y(goal)}" y2="${y(goal)}" class="goal"/><text x="${P.l + 4}" y="${y(goal) - 5}" class="axis">Target ${compact(goal)}</text>`;
+  s += `<path class="line" d="${pts.map((p, k) => `${k ? 'L' : 'M'}${x(p.i).toFixed(1)} ${y(Math.max(lo, p.value)).toFixed(1)}`).join('')}"/>`;
+  rows.forEach((r, i) => { if (xLabel(rows, i)) s += `<text x="${x(i)}" y="${H - 7}" class="axis" text-anchor="middle">${esc(r.short)}</text>`; });
+  for (const p of pts) s += `<g class="pt"><circle class="dot" cx="${x(p.i)}" cy="${y(Math.max(lo, p.value))}" r="${pts.length > 40 ? 2 : 4}"/>${hit(x(p.i) - Math.max(step, 24) / 2, Math.max(step, 24), p, unit)}</g>`;
+  const last = pts[pts.length - 1];
+  s += `<text x="${Math.min(x(last.i), W - P.r - 12)}" y="${y(Math.max(lo, last.value)) - 9}" class="endlabel" text-anchor="middle">${compact(last.value)}</text>`;
+  return `${s}</svg>${table(rows, unit)}`;
+}
+
+/* One square per day; brighter = more sets. */
 export function dayGrid(days) {
-  if (!days.length) return empty('No days logged yet.');
-  const cols = Math.ceil(days.length / 7);
-  const cell = 15, gap = 3, W = cols * (cell + gap), H = 7 * (cell + gap) + 16;
-  let s = `<svg viewBox="0 0 ${W} ${H}" class="chart daygrid" role="img" aria-label="Training days">`;
-  days.forEach((d, i) => {
-    const col = Math.floor(i / 7), row = i % 7;
-    const x = col * (cell + gap), y = row * (cell + gap);
-    const lvl = d.sets === 0 ? 0 : d.sets <= 2 ? 1 : d.sets <= 5 ? 2 : 3;
-    s += `<rect x="${x}" y="${y}" width="${cell}" height="${cell}" rx="3" class="cell lvl${lvl}"><title>${esc(d.date)}: ${esc(d.sets)} set(s)</title></rect>`;
-  });
-  s += `<text x="0" y="${H - 2}" class="axis">${esc(days[0].date)}</text>`;
-  s += `<text x="${W}" y="${H - 2}" class="axis" text-anchor="end">today</text>`;
-  return `${s}</svg>`;
+  const cell = 15, gap = 3, cols = Math.ceil(days.length / 7), w = Math.max(cols, 14) * (cell + gap), h = 7 * (cell + gap);
+  return `<svg viewBox="0 0 ${w} ${h}" class="chart daygrid" role="group" aria-label="Training days">${days.map((d, i) => {
+    const lvl = !d.n ? 0 : d.n <= 5 ? 1 : d.n <= 12 ? 2 : 3;
+    return `<g class="pt"><rect x="${Math.floor(i / 7) * (cell + gap)}" y="${(i % 7) * (cell + gap)}" width="${cell}" height="${cell}" rx="3" class="cell lvl${lvl}" data-v="${d.n} sets" data-l="${esc(d.label)}"/></g>`;
+  }).join('')}</svg>`;
 }
 
-/* Form score over time — are your corrections actually sticking? */
-export function scoreLine(points) {
-  if (points.length < 2) return empty('Record at least two sets to see a form trend.');
-  const W = 320, H = 130, pad = { l: 26, r: 8, t: 12, b: 20 };
-  const iw = W - pad.l - pad.r, ih = H - pad.t - pad.b;
-  const xs = (i) => pad.l + (iw * i) / (points.length - 1);
-  const ys = (v) => pad.t + ih * (1 - (v - 40) / 60); // 40..100 range
-  let s = `<svg viewBox="0 0 ${W} ${H}" class="chart" role="img" aria-label="Form score trend">`;
-  for (const g of [50, 75, 100]) {
-    s += `<line x1="${pad.l}" y1="${ys(g).toFixed(1)}" x2="${W - pad.r}" y2="${ys(g).toFixed(1)}" class="grid"/>`;
-    s += `<text x="${pad.l - 5}" y="${(ys(g) + 3).toFixed(1)}" class="axis" text-anchor="end">${g}</text>`;
-  }
-  const d = points.map((p, i) => `${i ? 'L' : 'M'}${xs(i).toFixed(1)} ${ys(Math.max(40, p.score)).toFixed(1)}`).join(' ');
-  s += `<path d="${d}" class="line"/>`;
-  points.forEach((p, i) => {
-    s += `<circle cx="${xs(i).toFixed(1)}" cy="${ys(Math.max(40, p.score)).toFixed(1)}" r="3.2" class="dot"><title>${esc(p.name)} ${esc(p.date)}: ${esc(p.score)}</title></circle>`;
-  });
-  return `${s}</svg>`;
+/* Rows of { label, sub, count } as bars with their number at the end. */
+export function ranked(rows, none) {
+  if (!rows.length) return empty(none);
+  const max = Math.max(...rows.map((r) => r.count));
+  return `<div class="fbars">${rows.slice(0, 6).map((r) => `<div class="fbar"><div class="fbar-label">${esc(r.label)}<small>${esc(r.sub || '')}</small></div>
+    <div class="fbar-track"><div class="fbar-fill" style="width:${Math.round(100 * r.count / max)}%"></div></div><div class="fbar-n">${r.count}</div></div>`).join('')}</div>`;
 }
 
-/* Which mistakes you make most — the thing to actually work on. */
-export function faultBars(rows, labelFor) {
-  if (!rows.length) return empty('No form faults recorded. Either flawless, or no sets yet.');
-  const max = Math.max(...rows.map((r) => r.count), 1);
-  let s = '<div class="fbars">';
-  for (const r of rows.slice(0, 6)) {
-    const pct = Math.round((r.count / max) * 100);
-    s += `<div class="fbar"><div class="fbar-label">${esc(labelFor(r.id))}</div>`
-       + `<div class="fbar-track"><div class="fbar-fill" style="width:${pct}%"></div></div>`
-       + `<div class="fbar-n">${esc(r.count)}</div></div>`;
-  }
-  return `${s}</div>`;
-}
-
-/* A progress ring for a weekly target. */
+/* Progress ring for a weekly target. */
 export function ring(value, target, label, sub) {
-  const pct = target > 0 ? Math.min(1, value / target) : 0;
-  const R = 34, C = 2 * Math.PI * R;
-  const done = pct >= 1;
-  return `<div class="ring-wrap">
-    <svg viewBox="0 0 80 80" class="ring ${done ? 'ring-done' : ''}" role="img" aria-label="${esc(label)} ${esc(value)} of ${esc(target)}">
-      <circle cx="40" cy="40" r="${R}" class="ring-bg"/>
-      <circle cx="40" cy="40" r="${R}" class="ring-fg"
-        stroke-dasharray="${(C * pct).toFixed(1)} ${C.toFixed(1)}" transform="rotate(-90 40 40)"/>
-      <text x="40" y="38" class="ring-v" text-anchor="middle">${esc(value)}</text>
-      <text x="40" y="52" class="ring-t" text-anchor="middle">/ ${esc(target)}</text>
-    </svg>
-    <div class="ring-label">${esc(label)}</div>
-    <div class="ring-sub">${esc(sub || '')}</div>
-  </div>`;
+  const pct = target > 0 ? Math.min(1, value / target) : 0, R = 34, C = 2 * Math.PI * R;
+  return `<div class="ring-wrap"><svg viewBox="0 0 80 80" class="ring" role="img" aria-label="${esc(label)} ${esc(value)} of ${esc(target)}">
+      <circle cx="40" cy="40" r="${R}" class="ring-bg"/>${pct ? `<circle cx="40" cy="40" r="${R}" class="ring-fg" stroke-dasharray="${(C * pct).toFixed(1)} ${C.toFixed(1)}" transform="rotate(-90 40 40)"/>` : ''}
+      <text x="40" y="38" class="ring-v" text-anchor="middle">${esc(value)}</text><text x="40" y="52" class="ring-t" text-anchor="middle">/ ${esc(target)}</text></svg>
+    <div class="ring-label">${esc(label)}</div><div class="ring-sub">${esc(sub || '')}</div></div>`;
 }
 
-function empty(msg) { return `<p class="chart-empty">${esc(msg)}</p>`; }
+/* One tooltip for every chart on the page. */
+export function bindTips(root) {
+  const tip = document.createElement('div'); tip.className = 'tip'; tip.hidden = true;
+  const v = document.createElement('strong'), l = document.createElement('span'); tip.append(v, l); document.body.append(tip);
+  const show = (e) => {
+    const t = e.target.closest?.('[data-v]'); if (!t) { tip.hidden = true; return; }
+    v.textContent = t.dataset.v; l.textContent = t.dataset.l; tip.hidden = false;
+    const mark = (t.parentNode.querySelector('.bar, .dot, .cell') || t).getBoundingClientRect(), w = tip.offsetWidth;
+    tip.style.left = `${Math.max(8, Math.min(innerWidth - w - 8, mark.left + mark.width / 2 - w / 2))}px`;
+    tip.style.top = `${Math.max(8, mark.top - tip.offsetHeight - 8)}px`;
+  };
+  root.addEventListener('pointerover', show); root.addEventListener('pointerdown', show); root.addEventListener('focusin', show);
+  for (const ev of ['pointerleave', 'focusout']) root.addEventListener(ev, () => { tip.hidden = true; });
+  addEventListener('scroll', () => { tip.hidden = true; }, { passive: true });
+}

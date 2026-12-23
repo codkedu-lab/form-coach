@@ -90,6 +90,19 @@ Open it from the new icon from now on.
 
 ---
 
+## Record your set
+
+1. Before you start, tick **Record a video of this set**. Or tap **Record** while the camera is on.
+2. Tap **Finish set**. Your video is on the next screen.
+3. Tap **Save to my phone**.
+   - **iPhone:** in the list that opens, tap **Save Video**. It goes to Photos.
+   - **Android:** it goes to Downloads and shows up in your Gallery.
+
+A phone never lets a web app put things in your album without asking, so this last tap is needed.
+Videos stop by themselves at 10 minutes.
+
+---
+
 ## Where to stand
 
 **You do not have to remember this.** Pick an exercise and the app shows you a

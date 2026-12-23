@@ -7,7 +7,9 @@ leaves the phone.
 
 ## What it does
 
-- **My program** – builds your week from your goal, days, time and equipment. Big lifts stay, smaller ones rotate every four weeks.
+- **My program** – built from your main goal, a second goal, muscles to bring up, and your own target (for example deadlift 200 kg by June). Eight goals to choose from.
+- **Record** – films the set with skeleton, reps, score and the coach's words, and saves it to your phone.
+- **Dashboard** – strength, sets, weight moved, posture, mistakes and best results, filtered by date, movement, body part or type.
 - **Suggested weight** – for every exercise, with the reason. Good form comes first: flagged reps never earn more weight.
 - **Camera coach** – 165 exercises. Tells you where to stand, starts by itself when you hold still, and speaks corrections.
 - **Posture score** – five parts: back and trunk; knees, feet and joints; range of motion; control; left–right balance. Parts the camera cannot see from that angle are left blank.
@@ -17,7 +19,9 @@ leaves the phone.
 
 - The science behind each rule, and how strong it is, is in **Settings → The science behind this app** (`js/science.js`).
 - The angle limits are this app's own settings, not from a study.
-- Checked on video of real people: squat, lunge, push-up, plank, curl, pull-up and overhead press patterns. The other patterns (deadlift, row, hip thrust, triceps, raises, Olympic lifts, side plank, carries, rotation) have only been checked with simulated bodies. The app says so on those exercises.
+- Research used is from 2022 or later.
+- On recordings kept aside for testing, the rep count was within one of a human count in 93% of sets. Details: [test/README.md](test/README.md).
+- Hip thrusts, Romanian deadlifts, side planks and twists were only checked on photos of real people, not video. The app says so on those.
 - A bend can only be measured when it happens **across** the picture. A bend toward or away from the camera is almost invisible, which is why the camera position matters.
 - It cannot see your spine or feel your pain. It is not medical advice.
 
@@ -36,6 +40,8 @@ Plain HTML, CSS and JavaScript, no build step. Change `VERSION` in `sw.js` on ev
 | `js/catalog.js` | 185 exercises → patterns |
 | `js/analyzer.js` | rep counting and scoring |
 | `js/planner.js` | weekly program and weight suggestions |
+| `js/recorder.js` | video recording |
+| `js/stats.js`, `js/charts.js` | dashboard |
 | `js/science.js` | sources |
 
 ```bash

@@ -101,7 +101,7 @@ export class PoseEngine {
 
   /* Returns the 33 body points for this video frame, or null if nobody is seen. */
   detect(videoEl, tMs) {
-    if (!this.landmarker || !videoEl.videoWidth) return null;
+    if (!this.landmarker || !(videoEl.videoWidth || videoEl.width)) return null;
     // MediaPipe rejects a timestamp that does not move forward.
     let stamp = Math.round(tMs);
     if (stamp <= this.lastStamp) stamp = this.lastStamp + 1;

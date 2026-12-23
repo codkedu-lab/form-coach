@@ -42,24 +42,24 @@ const E = [
   ['Walking Lunge', 'lunge'],
 
   /* ---------------- HINGE ---------------- */
-  ['Deadlift', 'hinge', { tips: ['Bar over mid-foot before you pull. Take the slack out of the bar, then push the floor away.'] }],
-  ['Sumo Deadlift', 'hinge', { tips: ['Wide stance, knees pushed out hard, torso more upright than a conventional pull.'] }],
-  ['Trap Bar Deadlift', 'hinge', { tips: ['More knee bend than a barbell pull is normal here — it sits between a squat and a hinge.'] }],
-  ['Snatch Grip Deadlift', 'hinge', { tips: ['The wide grip drops you lower. Expect a harder time keeping the back flat; go lighter.'] }],
-  ['Pause Deadlift', 'hinge', { tips: ['Hold the pause without letting the chest drop — that is the whole point.'] }],
-  ['Banded Deadlift', 'hinge'],
+  ['Deadlift', 'deadlift', { tips: ['Bar over mid-foot before you pull. Take the slack out of the bar, then push the floor away.'] }],
+  ['Sumo Deadlift', 'deadlift', { tips: ['Wide stance, knees pushed out hard, torso more upright than a conventional pull.'] }],
+  ['Trap Bar Deadlift', 'deadlift', { tips: ['More knee bend than a barbell pull is normal here — it sits between a squat and a hinge.'] }],
+  ['Snatch Grip Deadlift', 'deadlift', { tips: ['The wide grip drops you lower. Expect a harder time keeping the back flat; go lighter.'] }],
+  ['Pause Deadlift', 'deadlift', { tips: ['Hold the pause without letting the chest drop — that is the whole point.'] }],
+  ['Banded Deadlift', 'deadlift'],
   ['Romanian Deadlift', 'hinge'],
   ['Dumbbell Romanian Deadlift', 'hinge'],
   ['Single Leg Romanian Deadlift', 'hinge', { tips: ['Hips stay square to the floor — do not let the free hip roll open.'] }],
   ['Barbell Good Morning', 'hinge', { tips: ['Go lighter than you think. The bar on your back magnifies every bit of rounding.'] }],
   ['Barbell Seated Good Morning', 'hinge', { view: 'side' }],
-  ['Kettlebell Swing', 'hinge', { tips: ['This is a hinge thrown fast, not a squat and not a front raise. The arms are rope.'] }],
+  ['Kettlebell Swing', 'hinge', { disable: ['squatting', 'bardrift'], tips: ['This is a hinge thrown fast, not a squat and not a front raise. The arms are rope.'] }],
   ['Barbell Hip Hinge', 'hinge'],
 
   /* ---------------- HIP THRUST ---------------- */
-  ['Barbell Hip Thrust', 'hipthrust'],
-  ['B-Stance Barbell Hip Thrust', 'hipthrust', { tips: ['The back foot is a kickstand only — about 70% of the drive is the front leg.'] }],
-  ['Barbell Glute Bridge', 'hipthrust'],
+  ['Barbell Hip Thrust', 'hipthrust', { disable: ['lockout', 'depth'], note: 'Big plates hide your hips from the side. I count your reps, but I cannot judge how high you get. Check the number after the set and correct it if needed.' }],
+  ['B-Stance Barbell Hip Thrust', 'hipthrust', { disable: ['lockout', 'depth'], note: 'Big plates hide your hips from the side. I count your reps, but I cannot judge how high you get. Check the number after the set and correct it if needed.', tips: ['The back foot is a kickstand only — about 70% of the drive is the front leg.'] }],
+  ['Barbell Glute Bridge', 'hipthrust', { disable: ['lockout', 'depth'], note: 'Big plates hide your hips from the side. I count your reps, but I cannot judge how high you get. Check the number after the set and correct it if needed.' }],
   ['Single Leg Dumbbell Hip Thrust', 'hipthrust', { tips: ['Keep both hips level at the top; do not let the free side drop.'] }],
   ['Hip Thrust', 'hipthrust'],
   ['Glute Bridge', 'hipthrust'],
@@ -172,14 +172,14 @@ const E = [
   ['Dumbbell Lateral Raise', 'raise'],
   ['Cable One-Arm Lateral Raise', 'raise', { disable: ['asym'] }],
   ['Cable Crossover Lateral Raise', 'raise'],
-  ['Dumbbell Front Lateral Raise', 'raise'],
+  ['Dumbbell Front Lateral Raise', 'raise', { view: 'side' }],
   ['Rear Delt Fly', 'raise', { tips: ['Hinge over first and keep that angle. Lead with the elbows and squeeze the shoulder blades.'] }],
   ['Dumbbell Reverse Fly', 'raise'],
   ['Dumbbell Bent Over Reverse Fly', 'raise'],
   ['Cable Reverse Fly', 'raise'],
   ['Cable Face Pull', 'raise', { tips: ['Pull toward your forehead with the elbows high, and finish with the hands beside your ears.'] }],
   ['Lateral Raise', 'raise'],
-  ['Front Raise', 'raise'],
+  ['Front Raise', 'raise', { view: 'side' }],
 
   /* ---------------- PLANKS / CORE HOLDS ---------------- */
   ['Front Plank', 'plank'],
@@ -271,6 +271,8 @@ export function checksFor(entry, view) {
   return entry.pattern.checks.filter((c) => {
     if (entry.disable.has(c.id)) return false;
     if (c.views && view && !c.views.includes(view)) return false;
+    // How high the arms go only reads from the angle this raise is filmed from.
+    if (['height', 'toohigh'].includes(c.id) && view && (view === 'side') !== (entry.view === 'side')) return false;
     return true;
   });
 }

@@ -169,7 +169,7 @@ function lyingSide(drop) {
   return lm;
 }
 
-function play(an, build, top, bottom, { frames = 30, pause = 5, rest = 26, warm = 36, aspect = 1, view = shrink } = {}) {
+function play(an, build, top, bottom, { frames = 30, pause = 5, rest = 40, warm = 36, aspect = 1, view = shrink } = {}) {
   const path = [];
   for (let i = 0; i < warm; i++) path.push(top);          // stand still: calibration
   const half = Math.floor(frames / 2);
@@ -294,7 +294,7 @@ check('triceps pushdown', play(A('Cable Triceps Push-Down'), (v) => side({ knee:
 check('lateral raise', play(A('Dumbbell Lateral Raise'), (v) => facing({ armpit: v }), 8, 90), { reps: 1, faults: [] });
 check('lateral raise, too low', play(A('Dumbbell Lateral Raise'), (v) => facing({ armpit: v }), 8, 64), { reps: 1, faults: ['height'] });
 check('hip thrust', play(A('Barbell Hip Thrust'), thrust, 0, 0.14), { reps: 1, faults: [] });
-check('power clean pull', play(A('Power Clean'), (v) => side({ knee: 160, hinge: v, barAt: 0.5 }), 174, 110), { reps: 1, faults: [] });
+check('clean and press: one lift is one rep', play(A('Log Clean and Press'), (v) => side({ knee: 170, tilt: 5, pressReach: v }), -0.26, 0.26, { frames: 20 }), { reps: 1, faults: [] });
 check('lunge', play(A('Dumbbell Split Squat'), (v) => side({ knee: v, tilt: 6 }), 165, 88), { reps: 1, faults: [] });
 { // rotation swings left and right of centre rather than away and back
   const an = A('Kettlebell Woodchop'); let t = 0, st;

@@ -15,12 +15,14 @@ const DEFAULTS = {
     cueGapMs: 3200,
     weeklySetsTarget: 60,     // "get stronger": total working sets per week
     weeklyDaysTarget: 4,      // "general fitness": days trained per week
-    bodyweightKg: null,
+    recordSound: false,
+    recordAuto: false,
     model: 'accurate',
   },
   sessions: [],  // camera-coached sets
   lifts: [],     // hand-logged weight training
   cardio: [],    // { date, minutes }
+  body: [],      // { date, kg }
   plan: null,    // your program, see planner.js
 };
 
@@ -42,6 +44,7 @@ export function load() {
       sessions: Array.isArray(parsed.sessions) ? parsed.sessions : [],
       lifts: Array.isArray(parsed.lifts) ? parsed.lifts : [],
       cardio: Array.isArray(parsed.cardio) ? parsed.cardio : [],
+      body: Array.isArray(parsed.body) ? parsed.body : [],
     };
   } catch {
     cache = clone(DEFAULTS);
@@ -90,7 +93,15 @@ export function cardioThisWeek() {
   return load().cardio.filter((c) => weekStart(c.date) === ws).reduce((a, c) => a + c.minutes, 0);
 }
 
+export function addBody(kg) {
+  const db = load(), date = todayISO();
+  db.body = db.body.filter((b) => b.date !== date);
+  db.body.push({ date, kg });
+  save();
+}
+
 export function removeEntry(kind, id) {
+  if (kind === 'cardio') { const c = load().cardio, i = c.findIndex((x) => String(x.ts) === String(id)); if (i >= 0) { c.splice(i, 1); save(); } return i >= 0; }
   const db = load();
   const arr = kind === 'lift' ? db.lifts : db.sessions;
   const i = arr.findIndex((x) => x.id === id);
@@ -106,30 +117,6 @@ export function weekStart(dateISO) {
   const dow = (d.getDay() + 6) % 7; // Monday = 0
   d.setDate(d.getDate() - dow);
   return todayISO(d);
-}
-
-export function lastNWeeks(n) {
-  const out = [];
-  const d = new Date();
-  let ws = weekStart(todayISO(d));
-  for (let i = 0; i < n; i++) {
-    out.unshift(ws);
-    const p = new Date(`${ws}T12:00:00`);
-    p.setDate(p.getDate() - 7);
-    ws = todayISO(p);
-  }
-  return out;
-}
-
-export function lastNDays(n) {
-  const out = [];
-  const d = new Date();
-  for (let i = n - 1; i >= 0; i--) {
-    const x = new Date(d);
-    x.setDate(x.getDate() - i);
-    out.push(todayISO(x));
-  }
-  return out;
 }
 
 /* ---------- progress numbers ---------- */
@@ -190,59 +177,6 @@ export function streakDays() {
     if (n > 3650) break;
   }
   return n;
-}
-
-/* Epley estimate of a one-rep max — the standard way to compare sets of
- * different weights and reps on the same lift. */
-export function est1RM(weight, reps) {
-  if (!weight || !reps) return 0;
-  return weight * (1 + reps / 30);
-}
-
-export function personalBests() {
-  const db = load();
-  const best = new Map();
-  for (const l of [...db.lifts, ...db.sessions]) {
-    if (!l.weight || !l.reps) continue;
-    const kg = l.unit === 'lb' ? l.weight * 0.4536 : l.weight;
-    const e = est1RM(kg, l.reps || 0);
-    const cur = best.get(l.name);
-    if (!cur || e > cur.est) best.set(l.name, { name: l.name, est: e, weight: l.weight, unit: l.unit, reps: l.reps, date: l.date });
-  }
-  return [...best.values()].sort((a, b) => b.est - a.est);
-}
-
-export function faultTally(exerciseId = null) {
-  const db = load();
-  const t = new Map();
-  for (const s of db.sessions) {
-    if (exerciseId && s.exerciseId !== exerciseId) continue;
-    for (const [id, c] of Object.entries(s.faults || {})) t.set(id, (t.get(id) || 0) + c);
-  }
-  return [...t.entries()].map(([id, count]) => ({ id, count })).sort((a, b) => b.count - a.count);
-}
-
-/* Average posture score per body area over a window of days, e.g. (0, 28) is
- * the last four weeks and (28, 56) the four before. */
-export function postureAverage(fromDaysAgo, toDaysAgo) {
-  const now = Date.now(), day = 86400000, sums = {};
-  for (const s of load().sessions) {
-    const age = (now - s.ts) / day;
-    if (age < fromDaysAgo || age >= toDaysAgo || !s.posture) continue;
-    for (const [a, v] of Object.entries(s.posture)) {
-      if (v == null) continue;
-      (sums[a] ||= []).push(v);
-    }
-  }
-  return Object.fromEntries(Object.entries(sums).map(([a, v]) => [a, Math.round(v.reduce((x, y) => x + y, 0) / v.length)]));
-}
-
-export function scoreHistory(exerciseId = null, limit = 30) {
-  const db = load();
-  return db.sessions
-    .filter((s) => (!exerciseId || s.exerciseId === exerciseId) && typeof s.avgScore === 'number')
-    .slice(-limit)
-    .map((s) => ({ date: s.date, score: s.avgScore, name: s.name }));
 }
 
 export function exportJSON() { return JSON.stringify(load(), null, 2); }
