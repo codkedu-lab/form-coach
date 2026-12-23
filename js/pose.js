@@ -11,7 +11,14 @@ const WASM = {
   wasmLoaderPath: new URL('../vendor/wasm/vision_wasm_internal.js', import.meta.url).href,
   wasmBinaryPath: new URL('../vendor/wasm/vision_wasm_internal.wasm', import.meta.url).href,
 };
-const MODEL = new URL('../models/pose_landmarker_lite.task', import.meta.url).href;
+/* Two models. "accurate" finds your joints more precisely, which matters when
+ * you are judging a few degrees of back angle. "fast" is lighter if an older
+ * phone struggles. Both run entirely on the device. */
+export const MODELS = {
+  accurate: { file: 'pose_landmarker_full.task', label: 'Accurate (recommended)', mb: 9 },
+  fast: { file: 'pose_landmarker_lite.task', label: 'Fast (older phones)', mb: 6 },
+};
+const modelURL = (k) => new URL(`../models/${(MODELS[k] || MODELS.accurate).file}`, import.meta.url).href;
 
 export class PoseEngine {
   constructor() {
@@ -19,15 +26,17 @@ export class PoseEngine {
     this.stream = null;
     this.lastStamp = -1;
     this.delegate = null;
+    this.modelKey = null;
   }
 
   get ready() { return !!this.landmarker; }
 
   /* Loads the model. First run downloads ~20 MB; after that the phone has it. */
-  async init(onStatus = () => {}) {
-    if (this.landmarker) return this.landmarker;
+  async init(onStatus = () => {}, modelKey = 'accurate') {
+    if (this.landmarker && this.modelKey === modelKey) return this.landmarker;
+    if (this.landmarker) { try { this.landmarker.close(); } catch { /* ignore */ } this.landmarker = null; }
     const opts = (delegate) => ({
-      baseOptions: { modelAssetPath: MODEL, delegate },
+      baseOptions: { modelAssetPath: modelURL(modelKey), delegate },
       runningMode: 'VIDEO',
       numPoses: 1,
       minPoseDetectionConfidence: 0.5,
@@ -45,6 +54,7 @@ export class PoseEngine {
       this.landmarker = await PoseLandmarker.createFromOptions(WASM, opts('CPU'));
       this.delegate = 'CPU';
     }
+    this.modelKey = modelKey;
     onStatus('');
     return this.landmarker;
   }

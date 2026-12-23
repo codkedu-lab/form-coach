@@ -1,22 +1,46 @@
-import { Analyzer } from '/home/user/ai-trainer/js/analyzer.js';
-import { BY_ID } from '/home/user/ai-trainer/js/exercises.js';
+/* test/sim.mjs — drive fake good and bad reps through the coach.
+ *
+ * Builds stick figures with known joint angles, plays them as a movement, and
+ * prints what the analyser detected. Lets you change a threshold in
+ * patterns.js and see the effect without going to the gym.
+ *
+ *   node test/sim.mjs
+ */
+
+import { Analyzer } from '../js/analyzer.js';
+import { BY_NAME } from '../js/catalog.js';
 
 const D = Math.PI / 180;
-function rot(v, deg) { const c = Math.cos(deg * D), s = Math.sin(deg * D);
-  return { x: v.x * c - v.y * s, y: v.x * s + v.y * c }; }
-function norm(v) { const l = Math.hypot(v.x, v.y) || 1; return { x: v.x / l, y: v.y / l }; }
-function add(p, v, k) { return { x: p.x + v.x * k, y: p.y + v.y * k }; }
+const rot = (v, d) => ({ x: v.x * Math.cos(d * D) - v.y * Math.sin(d * D),
+                         y: v.x * Math.sin(d * D) + v.y * Math.cos(d * D) });
+const norm = (v) => { const l = Math.hypot(v.x, v.y) || 1; return { x: v.x / l, y: v.y / l }; };
+const add = (p, v, k) => ({ x: p.x + v.x * k, y: p.y + v.y * k });
+const blank = () => Array.from({ length: 33 },
+  () => ({ x: 0.5, y: 0.5, z: 0, visibility: 0.95 }));
+const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 
-/* Build a side-on stick figure with the knee bent to `knee` degrees and the
- * torso tilted `tilt` degrees from vertical. kneeGap scales knee separation. */
-function figure({ knee = 175, tilt = 10, kneeGap = 1.0, elbow = 170, hinge = null, neck = 160, prone = false, hipSag = 0 }) {
-  if (prone) return proneFigure({ elbow, hipSag });
-  const A = { x: 0.50, y: 0.90 };                       // ankle
-  const K = { x: 0.52, y: 0.72 };                       // knee
+/* Place an elbow so the upper arm and forearm both keep their length and the
+ * hand lands where we asked. Without this the "elbow angle" in a test figure is
+ * whatever the arithmetic happens to produce, not the angle we meant. */
+function elbowFor(S, W, l1, l2, bend) {
+  let d = dist(S, W);
+  if (d < 1e-6) d = 1e-6;
+  const u = norm({ x: W.x - S.x, y: W.y - S.y });
+  const clamped = Math.min(d, (l1 + l2) * 0.999);
+  const a = (l1 * l1 - l2 * l2 + clamped * clamped) / (2 * clamped);
+  const h = Math.sqrt(Math.max(0, l1 * l1 - a * a));
+  const base = add(S, u, a);
+  return { x: base.x - u.y * h * bend, y: base.y + u.x * h * bend };
+}
+
+/* ---- SIDE-ON figure: the two shoulders nearly overlap ---- */
+function side({ knee = 175, tilt = 10, hinge = null, elbow = 170, neck = 165,
+                heelLift = 0, armLift = 0, barAt = null, pressReach = null }) {
+  const A = { x: 0.50, y: 0.88 }, K = { x: 0.52, y: 0.70 };
   const uKA = norm({ x: A.x - K.x, y: A.y - K.y });
-  const H = add(K, rot(uKA, knee), 0.19);               // hip, realizing knee angle
+  const H = add(K, rot(uKA, knee), 0.19);
   let S;
-  if (hinge != null) {                                   // realize a hip angle instead
+  if (hinge != null) {
     const uHK = norm({ x: K.x - H.x, y: K.y - H.y });
     S = add(H, rot(uHK, -hinge), 0.26);
   } else {
@@ -24,124 +48,255 @@ function figure({ knee = 175, tilt = 10, kneeGap = 1.0, elbow = 170, hinge = nul
   }
   const uSH = norm({ x: H.x - S.x, y: H.y - S.y });
   const EAR = add(S, rot({ x: -uSH.x, y: -uSH.y }, 180 - neck), 0.10);
-  const uSE = norm({ x: 1, y: 0.2 });
-  const E = add(S, uSE, 0.14);
-  const uEW = norm(rot(uSE, 180 - elbow));
-  const W = add(E, uEW, 0.14);
-  const lm = Array.from({ length: 33 }, () => ({ x: 0.5, y: 0.5, z: 0, visibility: 0.95 }));
-  const set = (i, p, dx = 0) => { lm[i] = { x: p.x + dx, y: p.y, z: 0, visibility: 0.95 }; };
-  set(0, EAR, 0.03); set(7, EAR, -0.01); set(8, EAR, 0.01);
-  set(11, S, -0.01); set(12, S, 0.01);
-  set(13, E, -0.01); set(14, E, 0.01);
-  set(15, W, -0.01); set(16, W, 0.01);
-  set(23, H, -0.02); set(24, H, 0.02);
-  const halfGap = 0.045 * kneeGap;
-  set(25, K, -halfGap); set(26, K, halfGap);
-  set(27, A, -0.045); set(28, A, 0.045);
-  set(29, A, -0.05); set(30, A, 0.05);
-  set(31, { x: A.x, y: A.y + 0.01 }, -0.09); set(32, { x: A.x, y: A.y + 0.01 }, 0.09);
+  let E, W;
+  if (pressReach != null) {
+    // Overhead press: the bar travels straight up from the shoulder.
+    W = { x: S.x + (barAt == null ? 0 : barAt), y: S.y - pressReach };
+    E = elbowFor(S, W, 0.14, 0.14, 1);
+  } else {
+    const uSE = norm(rot({ x: 0, y: 1 }, -armLift));
+    E = add(S, uSE, 0.14);
+    W = add(E, norm(rot(uSE, 180 - elbow)), 0.14);
+    if (barAt != null) {           // lats holding the bar in against the legs
+      W = { x: barAt, y: W.y };
+      E = elbowFor(S, W, 0.14, 0.14, 1);
+    }
+  }
+  const lm = blank();
+  const set = (i, p, dx = 0, dy = 0) => { lm[i] = { x: p.x + dx, y: p.y + dy, z: 0, visibility: 0.95 }; };
+  set(0, EAR, 0.03); set(2, EAR, 0.02); set(5, EAR, 0.02);
+  set(7, EAR, -0.005); set(8, EAR, 0.005);
+  set(11, S, -0.012); set(12, S, 0.012);
+  set(13, E, -0.012); set(14, E, 0.012);
+  set(15, W, -0.012); set(16, W, 0.012);
+  set(19, W, -0.012, 0.03); set(20, W, 0.012, 0.03);
+  set(23, H, -0.015); set(24, H, 0.015);
+  set(25, K, -0.02); set(26, K, 0.02);
+  set(27, A, -0.02); set(28, A, 0.02);
+  set(29, A, -0.045, -heelLift); set(30, A, 0.045, -heelLift);
+  set(31, A, -0.085, 0.012); set(32, A, 0.085, 0.012);
   return lm;
 }
 
-/* A horizontal body (push-up / plank), hips offset by hipSag (down = +). */
-function proneFigure({ elbow = 170, hipSag = 0 }) {
-  const S = { x: 0.30, y: 0.60 }, A = { x: 0.80, y: 0.64 };
-  const H = { x: 0.55, y: 0.62 + hipSag };
+/* ---- FACING / BACK-ON figure: shoulders spread wide.
+ * Facing the camera, YOUR left shoulder appears on the picture's right. ---- */
+function facing({ sink = 0, kneeGap = 1, armpit = 10, reach = null,
+                  back = false, shoulderTilt = 0, lean = 0 }) {
+  const f = back ? -1 : 1;                     // flips left and right
+  const hipY = 0.50 + sink, kneeY = 0.70, ankY = 0.90;
+  const shY = hipY - 0.26;
+  const lm = blank();
+  const set = (i, x, y) => { lm[i] = { x, y, z: 0, visibility: 0.95 }; };
+  const cx = 0.5 + lean;
+  set(0, cx, shY - 0.16); set(2, cx - 0.02, shY - 0.17); set(5, cx + 0.02, shY - 0.17);
+  set(7, cx - 0.045 * f, shY - 0.15); set(8, cx + 0.045 * f, shY - 0.15);
+  set(11, cx + 0.10 * f, shY + shoulderTilt); set(12, cx - 0.10 * f, shY);
+  set(23, cx + 0.07 * f, hipY); set(24, cx - 0.07 * f, hipY);
+  // Hands either hang at a chosen angle from the body, or are a chosen
+  // distance straight above the shoulder (hanging from a bar, or pressing).
+  const SL = { x: cx + 0.10 * f, y: shY + shoulderTilt };
+  const SR = { x: cx - 0.10 * f, y: shY };
+  let WL, WR;
+  if (reach != null) {
+    WL = { x: SL.x + 0.02 * f, y: SL.y - reach };
+    WR = { x: SR.x - 0.02 * f, y: SR.y - reach };
+  } else {
+    const dir = (sign) => norm(rot({ x: 0, y: 1 }, -armpit * sign));
+    WL = add(SL, dir(f), 0.28);
+    WR = add(SR, dir(-f), 0.28);
+  }
+  const EL = elbowFor(SL, WL, 0.14, 0.14, -f);
+  const ER = elbowFor(SR, WR, 0.14, 0.14, f);
+  set(13, EL.x, EL.y); set(14, ER.x, ER.y);
+  set(15, WL.x, WL.y); set(16, WR.x, WR.y);
+  set(19, WL.x, WL.y + 0.03); set(20, WR.x, WR.y + 0.03);
+  set(23, cx + 0.07 * f, hipY); set(24, cx - 0.07 * f, hipY);
+  set(25, cx + 0.075 * kneeGap * f, kneeY); set(26, cx - 0.075 * kneeGap * f, kneeY);
+  set(27, cx + 0.075 * f, ankY); set(28, cx - 0.075 * f, ankY);
+  set(29, cx + 0.075 * f, ankY + 0.01); set(30, cx - 0.075 * f, ankY + 0.01);
+  set(31, cx + 0.08 * f, ankY + 0.03); set(32, cx - 0.08 * f, ankY + 0.03);
+  return lm;
+}
+
+/* ---- face-down figure for push-ups and planks ---- */
+function prone({ elbow = 170, hipSag = 0 }) {
+  const S = { x: 0.28, y: 0.60 }, A = { x: 0.82, y: 0.64 };
+  const H = { x: 0.55, y: 0.62 + hipSag }, K = { x: 0.69, y: 0.63 };
   const uSE = norm({ x: 0.1, y: 1 });
   const E = add(S, uSE, 0.13);
   const W = add(E, norm(rot(uSE, 180 - elbow)), 0.13);
-  const K = { x: 0.68, y: 0.63 };
-  const lm = Array.from({ length: 33 }, () => ({ x: 0.5, y: 0.5, z: 0, visibility: 0.95 }));
+  const lm = blank();
   const set = (i, p, dx = 0, dy = 0) => { lm[i] = { x: p.x + dx, y: p.y + dy, z: 0, visibility: 0.95 }; };
-  set(0, S, -0.09, -0.03); set(7, S, -0.07, -0.02); set(8, S, -0.07, -0.02);
-  set(11, S); set(12, S, 0, 0.01); set(13, E); set(14, E, 0, 0.01);
-  set(15, W); set(16, W, 0, 0.01); set(23, H); set(24, H, 0, 0.01);
-  set(25, K); set(26, K, 0, 0.01); set(27, A); set(28, A, 0, 0.01);
-  set(29, A, 0.02); set(30, A, 0.02); set(31, A, 0.05); set(32, A, 0.05);
+  set(0, S, -0.09, -0.03); set(2, S, -0.08, -0.035); set(5, S, -0.08, -0.025);
+  set(7, S, -0.065, -0.02); set(8, S, -0.065, -0.015);
+  set(11, S, 0, -0.008); set(12, S, 0, 0.008);
+  set(13, E, 0, -0.008); set(14, E, 0, 0.008);
+  set(15, W, 0, -0.008); set(16, W, 0, 0.008);
+  set(19, W, 0.02, -0.008); set(20, W, 0.02, 0.008);
+  set(23, H, 0, -0.008); set(24, H, 0, 0.008);
+  set(25, K, 0, -0.008); set(26, K, 0, 0.008);
+  set(27, A, 0, -0.008); set(28, A, 0, 0.008);
+  set(29, A, 0.02, -0.008); set(30, A, 0.02, 0.008);
+  set(31, A, 0.05, -0.008); set(32, A, 0.05, 0.008);
   return lm;
 }
 
-/* Play a movement: value goes start -> bottom -> start, then rests. */
-function cycle(an, build, top, bottom, frames = 36, extra = {}) {
-  let t = an.lastT || 0;
+/* ---- play a movement: hold, descend, pause, return, settle ---- */
+function play(an, build, top, bottom, { frames = 30, pause = 5, rest = 26, warm = 30 } = {}) {
   const path = [];
+  for (let i = 0; i < warm; i++) path.push(top);          // stand still: calibration
   const half = Math.floor(frames / 2);
   for (let i = 0; i <= half; i++) path.push(top + (bottom - top) * (i / half));
-  for (let i = 0; i < 4; i++) path.push(bottom);          // real reps pause at the bottom
+  for (let i = 0; i < pause; i++) path.push(bottom);
   for (let i = 1; i <= half; i++) path.push(bottom + (top - bottom) * (i / half));
-  for (let i = 0; i < 25; i++) path.push(top);           // settle at the top
+  for (let i = 0; i < rest; i++) path.push(top);
+  let t = an.lastT || 0;
   const out = [];
-  for (const v of path) { t += 33; out.push(an.update(build(v, extra), 1.0, t)); }
+  for (const v of path) { t += 33; out.push(an.update(build(v), 1.0, t)); }
   return out;
 }
 
-function report(label, states) {
+let pass = 0, fail = 0;
+function check(label, states, want) {
   const reps = states.filter((s) => s.newRep).map((s) => s.newRep);
   const last = states[states.length - 1];
-  console.log(`\n${label}`);
-  console.log(`  reps counted: ${last.reps}   avg form score: ${last.formScore}`);
-  for (const r of reps) console.log(`  rep ${r.index}: score ${r.score}, depth ${r.depth}°, faults: ${r.faults.map((f) => f.id).join(', ') || 'none'}`);
-  return { reps, last };
+  const got = {
+    reps: last.reps,
+    faults: [...new Set(reps.flatMap((r) => r.faults.map((f) => f.id)))].sort(),
+    view: last.view,
+  };
+  const wantFaults = (want.faults || []).slice().sort();
+  const ok = got.reps === want.reps
+    && JSON.stringify(got.faults) === JSON.stringify(wantFaults)
+    && (!want.view || got.view === want.view);
+  (ok ? pass++ : fail++);
+  console.log(`${ok ? 'PASS' : 'FAIL'}  ${label}`);
+  if (!ok) {
+    console.log(`        wanted ${want.reps} rep(s), faults [${wantFaults}]${want.view ? `, view ${want.view}` : ''}`);
+    console.log(`        got    ${got.reps} rep(s), faults [${got.faults}], view ${got.view}`);
+  } else if (reps.length) {
+    const r = reps[0];
+    console.log(`        rep 1 scored ${r.score}/100${r.faults.length ? ` — ${r.faults.map((f) => `${f.id}(${f.severity})`).join(', ')}` : ''}`);
+  }
 }
 
-// ---- SQUAT ----
-let an = new Analyzer(BY_ID.squat);
-report('SQUAT — deep, upright, knees tracking (should be ~1 rep, no faults)',
-  cycle(an, (v) => figure({ knee: v, tilt: 20 }), 175, 78));
+const A = (name) => new Analyzer(BY_NAME[name.toLowerCase()]);
 
-an = new Analyzer(BY_ID.squat);
-report('SQUAT — only half way down (should COUNT the rep and flag depth)',
-  cycle(an, (v) => figure({ knee: v, tilt: 20 }), 175, 112));
+console.log('\n=== CAMERA POSITION DETECTION ===');
+for (const [label, build, want] of [
+  ['stood side-on is recognised as a side view', () => side({ knee: 175 }), 'side'],
+  ['facing the phone is recognised as a front view', () => facing({}), 'front'],
+  ['back to the phone is recognised as a back view', () => facing({ back: true }), 'back'],
+]) {
+  const an = A('Back Squat');
+  let st;
+  for (let i = 0, t = 0; i < 25; i++) { t += 33; st = an.update(build(), 1.0, t); }
+  const ok = st.view === want;
+  (ok ? pass++ : fail++);
+  console.log(`${ok ? 'PASS' : 'FAIL'}  ${label}${ok ? '' : ` — got "${st.view}"`}`);
+}
 
-an = new Analyzer(BY_ID.squat);
-report('SQUAT — tiny dip, barely moving (should count NOTHING)',
-  cycle(an, (v) => figure({ knee: v, tilt: 20 }), 175, 150));
+console.log('\n=== SQUAT, FILMED FROM THE SIDE ===');
+check('deep, upright, heels down', play(A('Back Squat'), (v) => side({ knee: v, tilt: 22 }), 175, 78),
+  { reps: 1, faults: [], view: 'side' });
+check('stops well above parallel', play(A('Back Squat'), (v) => side({ knee: v, tilt: 22 }), 175, 120),
+  { reps: 1, faults: ['depth'] });
+check('folds forward through the bottom half',
+  play(A('Back Squat'), (v) => side({ knee: v, tilt: v < 140 ? 64 : 22 }), 175, 78),
+  { reps: 1, faults: ['torso'] });
+check('heels lifting off the floor',
+  play(A('Back Squat'), (v) => side({ knee: v, tilt: 22, heelLift: v < 140 ? 0.045 : 0 }), 175, 78),
+  { reps: 1, faults: ['heels'] });
+check('tiny dip is ignored', play(A('Back Squat'), (v) => side({ knee: v, tilt: 22 }), 175, 162),
+  { reps: 0, faults: [] });
+check('standing perfectly still counts nothing',
+  play(A('Back Squat'), (v) => side({ knee: v, tilt: 22 }), 175, 175), { reps: 0, faults: [] });
 
-an = new Analyzer(BY_ID.squat);
-report('SQUAT — standing perfectly still (should count NOTHING)',
-  cycle(an, (v) => figure({ knee: v, tilt: 20 }), 175, 175));
+console.log('\n=== SQUAT, FILMED FROM THE FRONT (knee bend is hidden, depth still works) ===');
+check('deep squat still counts from the front',
+  play(A('Back Squat'), (v) => facing({ sink: v }), 0, 0.21),
+  { reps: 1, faults: [], view: 'front' });
+check('knees caving in is caught (front view only)',
+  play(A('Back Squat'), (v) => facing({ sink: v, kneeGap: v > 0.07 ? 0.45 : 1 }), 0, 0.21),
+  { reps: 1, faults: ['valgus'] });
 
-an = new Analyzer(BY_ID.squat);
-report('SQUAT — deep but folding forward (should flag torso)',
-  cycle(an, (v) => figure({ knee: v, tilt: 20 + (175 - v) * 0.45 }), 175, 78));
+console.log('\n=== HINGE / DEADLIFT ===');
+check('clean RDL: shins vertical, flat back, bar on the legs',
+  play(A('Romanian Deadlift'), (v) => side({ knee: 168, hinge: v, neck: 168, barAt: 0.50 }), 172, 95),
+  { reps: 1, faults: [] });
+check('RDL with the bar drifting away from the legs is DANGER',
+  play(A('Romanian Deadlift'), (v) => side({ knee: 168, hinge: v, neck: 168, barAt: 0.14 }), 172, 95),
+  { reps: 1, faults: ['bardrift'] });
+check('turning it into a squat',
+  play(A('Romanian Deadlift'), (v) => side({ knee: 172 - (172 - v) * 0.8, hinge: v, neck: 168, barAt: 0.50 }), 172, 95),
+  { reps: 1, faults: ['squatting'] });
+check('back rounding is flagged as DANGER',
+  play(A('Deadlift'), (v) => side({ knee: 168, hinge: v, neck: v < 145 ? 112 : 168, barAt: 0.50 }), 172, 95),
+  { reps: 1, faults: ['rounding'] });
 
-an = new Analyzer(BY_ID.squat);
-report('SQUAT — deep but knees caving in (should flag valgus)',
-  cycle(an, (v) => figure({ knee: v, tilt: 20, kneeGap: v < 140 ? 0.5 : 1.0 }), 175, 78));
+console.log('\n=== PUSH ===');
+check('clean push-up', play(A('Push-Up'), (v) => prone({ elbow: v }), 172, 80),
+  { reps: 1, faults: [] });
+check('hips sagging', play(A('Push-Up'), (v) => prone({ elbow: v, hipSag: 0.06 }), 172, 80),
+  { reps: 1, faults: ['sag'] });
+check('half-range push-up', play(A('Push-Up'), (v) => prone({ elbow: v }), 172, 120),
+  { reps: 1, faults: ['depth'] });
+check('bench press ignores the hip checks it cannot use',
+  play(A('Barbell Bench Press'), (v) => prone({ elbow: v, hipSag: 0.06 }), 172, 80),
+  { reps: 1, faults: [] });
 
-an = new Analyzer(BY_ID.squat);
-report('SQUAT — three good reps in a row (should count 3)',
-  [...cycle(an, (v) => figure({ knee: v, tilt: 20 }), 175, 78),
-   ...cycle(an, (v) => figure({ knee: v, tilt: 20 }), 175, 78),
-   ...cycle(an, (v) => figure({ knee: v, tilt: 20 }), 175, 78)]);
+console.log('\n=== OVERHEAD PRESS ===');
+check('clean press: straight bar path, no lean',
+  play(A('Shoulder Press'), (v) => side({ knee: 172, tilt: 8, pressReach: v, barAt: 0 }), 0.279, 0.19),
+  { reps: 1, faults: [] });
+check('leaning back to press is DANGER',
+  play(A('Shoulder Press'), (v) => side({ knee: 172, tilt: v < 0.24 ? 26 : 8, pressReach: v, barAt: 0 }), 0.279, 0.19),
+  { reps: 1, faults: ['leanback'] });
 
-// ---- PUSH-UP ----
-an = new Analyzer(BY_ID.pushup);
-report('PUSH-UP — full depth, straight body (should be 1 rep, no faults)',
-  cycle(an, (v) => figure({ prone: true, elbow: v }), 172, 80));
+console.log('\n=== PULL ===');
+check('full-range pull-up', play(A('Pull-Up'), (v) => facing({ reach: v }), 0.275, 0.12),
+  { reps: 1, faults: [] });
+check('half pull-up is counted and flagged',
+  play(A('Pull-Up'), (v) => facing({ reach: v }), 0.275, 0.215),
+  { reps: 1, faults: ['top'] });
 
-an = new Analyzer(BY_ID.pushup);
-report('PUSH-UP — hips sagging (should flag sag)',
-  cycle(an, (v) => figure({ prone: true, elbow: v, hipSag: 0.06 }), 172, 80));
+console.log('\n=== HOLDS ===');
+{
+  const an = A('Front Plank');
+  let t = 0, st;
+  for (let i = 0; i < 90; i++) { t += 33; st = an.update(prone({ elbow: 90 }), 1.0, t); }
+  const ok = st.formScore >= 90 && st.holdMs > 2500;
+  (ok ? pass++ : fail++);
+  console.log(`${ok ? 'PASS' : 'FAIL'}  good plank scores well (${st.formScore}/100 over ${Math.round(st.holdMs / 1000)}s)`);
+}
+{
+  const an = A('Front Plank');
+  let t = 0, st;
+  for (let i = 0; i < 90; i++) { t += 33; st = an.update(prone({ elbow: 90, hipSag: 0.07 }), 1.0, t); }
+  const sagging = st.activeFaults.some((f) => f.id === 'sag' && f.severity === 'danger');
+  const ok = sagging && st.formScore < 40;
+  (ok ? pass++ : fail++);
+  console.log(`${ok ? 'PASS' : 'FAIL'}  sagging plank is a live DANGER alert (${st.formScore}/100)`);
+}
 
-an = new Analyzer(BY_ID.pushup);
-report('PUSH-UP — only half way down (should count, flag depth)',
-  cycle(an, (v) => figure({ prone: true, elbow: v }), 172, 120));
+console.log('\n=== CAMERA IN THE WRONG PLACE ===');
+{
+  const an = A('Romanian Deadlift');          // wants a side view
+  let t = 0, st;
+  for (let i = 0; i < 30; i++) { t += 33; st = an.update(facing({}), 1.0, t); }
+  const ok = st.guidance && st.guidance.level === 'view' && /side/i.test(st.guidance.text);
+  (ok ? pass++ : fail++);
+  console.log(`${ok ? 'PASS' : 'FAIL'}  facing the phone for an RDL asks you to turn side-on`);
+  if (ok) console.log(`        says: "${st.guidance.text.slice(0, 80)}…"`);
+}
+{
+  const an = A('Pull-Up');                    // wants a front view
+  let t = 0, st;
+  for (let i = 0; i < 30; i++) { t += 33; st = an.update(side({ knee: 175 }), 1.0, t); }
+  const ok = st.guidance && st.guidance.level === 'view';
+  (ok ? pass++ : fail++);
+  console.log(`${ok ? 'PASS' : 'FAIL'}  standing side-on for a pull-up asks you to turn and face`);
+}
 
-// ---- RDL ----
-an = new Analyzer(BY_ID.rdl);
-report('RDL — good hinge, shins vertical (should be 1 rep, no faults)',
-  cycle(an, (v) => figure({ knee: 168, hinge: v, neck: 165 }), 172, 95));
-
-an = new Analyzer(BY_ID.rdl);
-report('RDL — turning it into a squat (should flag squatting)',
-  cycle(an, (v) => figure({ knee: 172 - (172 - v) * 0.75, hinge: v, neck: 165 }), 172, 95));
-
-// ---- PULL-UP ----
-an = new Analyzer(BY_ID.pullup);
-report('PULL-UP — chin over bar, full hang (should be 1 rep, no faults)',
-  cycle(an, (v) => figure({ knee: 172, tilt: 5, elbow: v }), 170, 62));
-
-an = new Analyzer(BY_ID.pullup);
-report('PULL-UP — half reps only (should COUNT and flag top)',
-  cycle(an, (v) => figure({ knee: 172, tilt: 5, elbow: v }), 170, 100));
+console.log(`\n${pass} passed, ${fail} failed\n`);
+process.exit(fail ? 1 : 0);

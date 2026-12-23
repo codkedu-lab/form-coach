@@ -45,33 +45,47 @@
     <!-- step 1: choose -->
     <div id="train-choose">
       <header class="top"><h1>Camera coach</h1>
-        <p class="tagline">Pick a movement. I will watch, count and correct.</p></header>
-      <div class="ex-grid" id="train-exercises"></div>
-      <div class="card note">
-        <strong>Not listed?</strong>
-        <p>Bench press and most machine work cannot be judged reliably by a camera
-           — you are lying down or the bar hides your body. Log those by hand in
-           <a href="#log">Log</a>; they still count toward your strength targets.</p>
+        <p class="tagline">Pick a movement. I will tell you where to stand, then watch, count and correct.</p></header>
+      <div class="searchbar">
+        <input type="search" id="ex-search" placeholder="Search 185 exercises…"
+               autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Search exercises">
       </div>
+      <div class="chips" id="ex-filters"></div>
+      <div id="train-exercises" class="ex-list"></div>
     </div>
 
     <!-- step 2: set up the shot -->
     <div id="train-setup" hidden>
-      <header class="top"><h1 id="setup-name">Exercise</h1></header>
-      <div class="card">
-        <h3>Place your phone</h3>
-        <p id="setup-text" class="big"></p>
+      <header class="top">
+        <h1 id="setup-name">Exercise</h1>
+        <p class="tagline" id="setup-pattern"></p>
+      </header>
+
+      <div class="card camcard">
+        <div class="camhead">
+          <div>
+            <h3 id="setup-viewname">Where to put the phone</h3>
+            <p id="setup-text" class="big"></p>
+          </div>
+          <div id="setup-diagram" class="camdiagram"></div>
+        </div>
+        <p class="why" id="setup-why"></p>
         <ul class="tips">
           <li>Lean the phone against something solid at about hip height.</li>
-          <li>Make sure the room is bright and you are not backlit by a window.</li>
-          <li>Wear something that is not the same colour as the wall behind you.</li>
+          <li>Bright room. Do not stand with a window behind you.</li>
+          <li>Wear something that contrasts with the wall behind you.</li>
         </ul>
       </div>
-      <div class="card" id="setup-privacy">
+
+      <div class="card" id="setup-brief"></div>
+      <div class="card note" id="setup-note" hidden></div>
+
+      <div class="card">
         <h3>Your camera stays private</h3>
         <p>The video is analysed inside this phone and is never recorded, saved or
            uploaded. Nothing is sent anywhere.</p>
       </div>
+
       <div class="row">
         <button class="btn ghost" id="setup-back">Back</button>
         <button class="btn primary" id="setup-start">Start camera</button>
@@ -87,6 +101,7 @@
 
         <div class="hud-top">
           <div class="hud-chip" id="hud-name">—</div>
+          <div class="hud-chip hud-view" id="hud-view">—</div>
           <button class="hud-btn" id="btn-flip" title="Switch camera" aria-label="Switch camera">⟲</button>
         </div>
 
@@ -102,6 +117,7 @@
 
         <div class="hud-cue" id="hud-cue" hidden></div>
         <div class="hud-guidance" id="hud-guidance" hidden></div>
+        <div class="danger-frame" id="danger-frame" hidden></div>
 
         <div class="hud-bottom">
           <button class="btn light" id="btn-finish">Finish set</button>
@@ -114,6 +130,7 @@
       <header class="top"><h1>Set complete</h1></header>
       <div class="card result-head" id="result-head"></div>
       <div class="card" id="result-faults"></div>
+      <div class="card" id="result-advice"></div>
       <div class="card" id="result-reps"></div>
       <div class="row">
         <button class="btn ghost" id="result-discard">Discard</button>
@@ -227,6 +244,10 @@
       <h3>Coaching</h3>
       <label class="switch"><input type="checkbox" id="set-voice"><span>Speak corrections out loud</span></label>
       <label class="switch"><input type="checkbox" id="set-mirror"><span>Mirror the picture (front camera)</span></label>
+      <label class="switch"><input type="checkbox" id="set-vibrate"><span>Buzz the phone on a dangerous fault</span></label>
+      <label for="set-model">Movement model</label>
+      <select id="set-model"></select>
+      <p class="hint" id="model-hint" style="margin-top:6px"></p>
       <label for="set-gap">Seconds between spoken cues</label>
       <input type="number" id="set-gap" min="1" max="15" step="1">
       <label for="set-unit">Default weight unit</label>

@@ -85,10 +85,20 @@ Open it from the new icon from now on.
 
 ## Where to stand
 
+**You do not have to remember this.** Pick an exercise and the app shows you a
+picture of where the phone goes before you start, and tells you why. Once the
+camera is on it checks you are actually standing that way, and says "turn
+side-on" if you are not.
+
+The general rule, if you want it:
+
 | Movement | Where to put the phone |
 |---|---|
-| Squat, Push-up, Plank, Lunge, Romanian Deadlift, Bent-over Row | **Side-on.** Phone to your side, so it sees you from the side like a person standing next to you. |
-| Shoulder Press, Pull-up, Bicep Curl | **Facing you.** Phone in front, so it sees you head-on. |
+| Squats, lunges, deadlifts, rows, presses, bench, push-ups, planks, curls | **Side-on.** It needs to see the bend from the side. |
+| Pull-ups, pulldowns, lateral raises, carries, rotations, side planks | **Facing you.** It needs to see both sides at once. |
+
+Squats also work facing the phone — and from there it can additionally spot
+your knees caving in, which it cannot see from the side.
 
 For all of them:
 
@@ -107,13 +117,22 @@ You are too close, or the light is poor, or a window is behind you. Step back
 until your whole body fits with room to spare, and turn so the light is on you.
 
 **"It is not counting my reps."**
-It ignores very small movements on purpose, so fidgeting does not count. Go
-through the full range. If it still will not count, you are probably facing the
-wrong way — check the table above.
+First, stand still for a second at the start — it measures your proportions
+before it starts counting, and says "stand still for a second so I can size you
+up" while it does. Then: it ignores very small movements on purpose, so
+fidgeting does not count. If it still will not count, check the chip at the top
+of the screen — if it has a ✕ next to it, you are standing the wrong way round.
 
 **"It counted a rep I did not do."**
 Something else moving in the frame, or a very baggy top. Train against a plain
 background if you can.
+
+**"The screen flashed red and the phone buzzed."**
+That is the injury warning, and it only fires for a handful of things: a
+rounding back, knees collapsing inward, hips sagging in a plank, leaning back
+under an overhead press, the bar drifting away from your legs. Stop the set,
+drop the weight, and read the advice on the summary screen. You can turn the
+buzz off in Settings, but think twice.
 
 **"There is no sound."**
 Go to **Settings** and check *Speak corrections out loud* is on. On an iPhone,

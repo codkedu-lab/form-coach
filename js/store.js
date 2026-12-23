@@ -16,6 +16,8 @@ const DEFAULTS = {
     weeklySetsTarget: 60,     // "get stronger": total working sets per week
     weeklyDaysTarget: 4,      // "general fitness": days trained per week
     bodyweightKg: null,
+    model: 'accurate',
+    vibrate: true,
   },
   sessions: [],  // camera-coached sets
   lifts: [],     // hand-logged weight training
