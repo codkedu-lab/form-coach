@@ -299,6 +299,7 @@ export class Metrics {
     m.bodySize = Math.max(torsoLen, (shoulderSpan || 0) * 1.3, dist(H[legSide], K[legSide]) || 0);
     m.bodyX = shoulderMid ? shoulderMid.x : null;
     m.bodyY = shoulderMid ? shoulderMid.y : null;
+    m.feetX = ankleMid ? ankleMid.x : null;
     m.bodyHeightFrac = (NOSE && ankleMid) ? Math.abs(ankleMid.y - NOSE.y) : null;
 
     return m;

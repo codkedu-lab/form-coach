@@ -13,6 +13,8 @@
 import { Smoother, Wobble } from './geom.js';
 import { AREAS, CAM } from './patterns.js';
 import { Metrics } from './metrics.js';
+import { Grip } from './grip.js';
+import { SetFinder, lookOf } from './sets.js';
 import { checksFor } from './catalog.js';
 
 const IDLE_MS = 900;          // no new high or low for this long = the rep is over
@@ -23,6 +25,7 @@ const VIS_THRESHOLD = 0.5;
 const STILL_MS = 900;         // hold still this long and the set begins
 const ARM_ANYWAY_MS = 5000;   // …or it begins anyway after this long in position
 const LOST_MS = 1500;         // out of shot this long and a half-done rep is dropped
+const MIN_RISE = 0.25;        // on a bar: the shoulders must rise this much (torso units)
 const DANGER_CAP = 59;        // a rep with a red warning can never score well
 
 /* What each severity takes off the score of the body area it belongs to. */
@@ -34,6 +37,7 @@ export class Analyzer {
     this.pattern = entry.pattern;
     this.smoother = new Smoother();
     this.metrics = new Metrics();
+    this.grip = entry.fixedBar ? new Grip() : null;
     this.checkCache = {};
     this.reset();
   }
@@ -41,10 +45,14 @@ export class Analyzer {
   reset() {
     this.smoother.reset();
     this.metrics.reset();
-    this.reps = 0;
-    this.repLog = [];
+    this.grip?.reset();
+    const metric = this.pattern.rep?.metric;
+    const joint = ['hipKneeGap', 'kneeFront', 'hinge', 'hipOpen'].includes(metric) ? 'knee' : metric === 'armpit' ? 'armpit' : 'elbow';
+    this.set = new SetFinder({ walks: this.entry.walks,
+      legs: joint === 'knee', joint, trust: !!this.grip });   // sorts real reps from the rest
     this.frames = [];            // recent frames, for judging a finished rep
     this.swing = null;           // see countSwings()
+    this.lastRep = null;
     this.last3 = [];
     this.open = null;            // a counted rep that has not been judged yet
     this.waiting = [];           // what you did before it was sure you had begun
@@ -123,7 +131,7 @@ export class Analyzer {
     // stops you walking to and from the phone being counted as reps.
     if (frame && frame.level === 'setup') {
       this.lostSince ??= tMs;
-      if (tMs - this.lostSince > LOST_MS) { this.judgeOpen(tMs); this.swing = null; this.waiting = []; }
+      if (tMs - this.lostSince > LOST_MS) { this.letGo(tMs); this.waiting = []; this.grip?.reset(); }
       if (!this.armed) { this.goodSince = null; this.stillX.reset(); this.stillY.reset(); this.stillH.reset(); }
       return this.out({ ok: false, lms, metrics: m, guidance: frame });
     }
@@ -131,7 +139,18 @@ export class Analyzer {
 
     // Hands-free start: get into position, hold still for a moment, and it goes.
     let started = false;
-    if (!this.armed) {
+    if (this.grip) {
+      // On a bar, taking hold of it is the start, and letting go is the end.
+      const was = this.grip.on, readings = this.grip.push(m, tMs);
+      if (!this.grip.on) {
+        this.letGo(tMs);
+        return this.out({ ok: this.armed, lms, metrics: m,
+          guidance: frame || (this.reps ? { level: 'setup', quiet: true, text: 'Off the bar, not counting. Take hold again to carry on.' }
+            : { level: 'setup', text: 'Take hold of the bar. I start counting when you hang.' }) });
+      }
+      if (!was) { started = !this.armed; this.armed = true; }
+      this.readings = readings;
+    } else if (!this.armed) {
       this.goodSince ??= tMs;
       this.stillX.push(m.bodyX, tMs); this.stillY.push(m.bodyY, tMs); this.stillH.push(m.handHeight, tMs);
       const waited = tMs - this.goodSince;
@@ -210,27 +229,48 @@ export class Analyzer {
       areas.add(c.area);
       if (c.when === 'frame' && (!c.active || c.active(m))) watched.push(c.id);
     }
-    this.frames.push({ t, v, m, watched, areas, bad: active.map((c) => c.id) });
+    this.frames.push({ t, v, s: this.grip ? this.readings.at(-1)?.v : v, m, watched, areas, bad: active.map((c) => c.id) });
     while (this.frames.length && t - this.frames[0].t > KEEP_MS) this.frames.shift();
 
-    const before = this.repLog.length;
+    this.justDone = null;
     // The middle of the last three readings: one bad frame must never be a rep.
-    if (v != null && isFinite(v)) {
-      this.last3.push(v); if (this.last3.length > 3) this.last3.shift();
-      this.countSwings([...this.last3].sort((a, b) => a - b)[this.last3.length >> 1], t);
+    const readings = this.grip ? this.readings : v != null && isFinite(v) ? [{ v, t }] : [];
+    for (const q of readings) {
+      this.last3.push(q.v); if (this.last3.length > 3) this.last3.shift();
+      this.countSwings([...this.last3].sort((a, b) => a - b)[this.last3.length >> 1], q.t);
     }
-    if (this.open && t - this.swing.extT > IDLE_MS) this.judgeOpen(t);
-    return { active, newRep: this.repLog.length > before ? this.repLog[this.repLog.length - 1] : null };
+    if (this.swing?.dir && t - this.swing.extT > IDLE_MS) {
+      this.judgeOpen(t);
+      // Lifting the weights off the floor, a pause, then the first rep: two
+      // movements the same way. Start afresh after a pause, or the first rep is lost
+      // in the lift. Not once the set is going: a pause halfway is still one rep.
+      const s = this.swing, now = this.last3.at(-1);
+      const going = this.set.reps.length > 1 && this.set.reps.includes(this.lastRep);
+      if (!going && s.dir === this.workDir && Math.abs(now - s.ext) < this.minSwing * 0.2) {
+        this.swing = { ...s, dir: 0, lo: now, hi: now, loT: t, hiT: t };
+      }
+    }
+    return { active, newRep: this.justDone };
   }
+
+  /* The size of your reps, from the set itself and not from how you got to it. */
+  usualSwing() {
+    const v = this.set.reps.slice(-6).map((r) => r.swing).sort((a, b) => a - b);
+    return v.length > 2 ? v[v.length >> 1] : 0;
+  }
+
+  /* Off the bar, or out of shot: judge a rep that was already counted, and
+   * forget the movement so far so that it cannot turn into another one. */
+  letGo(t) { this.judgeOpen(t); this.swing = null; this.last3 = []; }
 
   /* Follow the measurement up and down. A turn is only believed once it has come
    * back by `need`, which is what keeps wobbles from counting. */
   countSwings(v, t) {
-    const cfg = this.pattern.rep;
-    if (!this.swing) { this.swing = { dir: 0, lo: v, hi: v, loT: t, hiT: t, ext: v, extT: t, amps: [], pivots: [] }; return; }
+    const { minSwing } = this;
+    if (!this.swing) { this.swing = { dir: 0, lo: v, hi: v, loT: t, hiT: t, ext: v, extT: t, pivots: [] }; return; }
     const s = this.swing;
-    const usual = s.amps.length ? [...s.amps].sort((a, b) => a - b)[s.amps.length >> 1] : 0;
-    const need = Math.max(cfg.minSwing, usual * 0.4);
+    const usual = this.usualSwing();
+    const need = Math.max(minSwing, Math.min(usual * 0.4, minSwing * 1.6));
 
     if (s.dir === 0) {
       if (v < s.lo) { s.lo = v; s.loT = t; }
@@ -241,23 +281,36 @@ export class Analyzer {
     }
     const further = s.dir > 0 ? v > s.ext : v < s.ext;
     if (further) {
-      if (Math.abs(v - s.ext) > cfg.minSwing * 0.04) s.extT = t;   // ignore tiny drift when timing the end
+      if (Math.abs(v - s.ext) > minSwing * 0.04) s.extT = t;   // ignore tiny drift when timing the end
       s.ext = v;
     } else if (Math.abs(v - s.ext) >= need) this.turn(-s.dir, s.ext, s.extT, v, t);
+  }
+
+  /* Which way counts as the work, and the smallest movement that can be a rep. */
+  get workDir() { return this.pattern.rep.count === 'down' ? -1 : 1; }
+  get minSwing() { return this.grip ? MIN_RISE : this.pattern.rep.minSwing; }
+
+  /* How many reps so far: the finished ones, plus the one you are in. */
+  get reps() { return this.set.reps.length + (this.open?.counts ? 1 : 0); }
+  get repLog() { return this.set.reps; }
+
+  /* The body position at a moment that has just passed. */
+  lookAt(t) {
+    let best = this.frames[this.frames.length - 1];
+    for (const f of this.frames) if (Math.abs(f.t - t) < Math.abs(best.t - t)) best = f;
+    return lookOf(best.m);
   }
 
   /* A new swing has been confirmed, starting from the turning point `from`. */
   turn(dir, from, fromT, v, t) {
     const s = this.swing;
     this.judgeOpen(t);
-    const last = s.pivots[s.pivots.length - 1];
-    if (last) { s.amps.push(Math.abs(from - last.v)); if (s.amps.length > 6) s.amps.shift(); }
     s.pivots.push({ v: from, t: fromT });
     if (s.pivots.length > 3) s.pivots.shift();
     s.dir = dir; s.ext = v; s.extT = t;
-    if (dir === (this.pattern.rep.count === 'down' ? -1 : 1)) {
-      this.reps += 1;
-      this.open = { index: this.reps, from, fromT, prev: s.pivots[s.pivots.length - 2] || null };
+    if (dir === this.workDir) {
+      const start = this.lookAt(fromT);
+      this.open = { from, fromT, start, counts: this.set.expects(start, t), prev: s.pivots[s.pivots.length - 2] || null };
     }
   }
 
@@ -271,7 +324,7 @@ export class Analyzer {
     let startT = rec.prev ? rec.prev.t : rec.fromT;
     if (rec.prev) {   // skip any standing about before the movement began
       const near = Math.abs(rec.prev.v - rec.from) * 0.15;
-      for (const f of this.frames) if (f.t > startT && f.t < rec.fromT && Math.abs(f.v - rec.prev.v) <= near) startT = f.t;
+      for (const f of this.frames) if (f.t > startT && f.t < rec.fromT && Math.abs(f.s - rec.prev.v) <= near) startT = f.t;
     }
     const fr = this.frames.filter((f) => f.t >= startT && f.t <= Math.max(s.extT, rec.fromT) + 150);
     if (!fr.length) return;
@@ -288,8 +341,10 @@ export class Analyzer {
       for (const id of f.bad) bad[id] = (bad[id] || 0) + 1;
       for (const a of f.areas) areaSeen[a] = (areaSeen[a] || 0) + 1;
     }
-    const metric = this.pattern.rep.metric;
-    min[metric] = Math.min(rec.from, to); max[metric] = Math.max(rec.from, to);
+    if (!this.grip) {     // on a bar the swing is in body height, not in this measurement
+      const metric = this.pattern.rep.metric;
+      min[metric] = Math.min(rec.from, to); max[metric] = Math.max(rec.from, to);
+    }
     const view = Object.entries(views).sort((a, b) => b[1] - a[1])[0][0];
     const summary = { min, max, view, ref: this.ref ?? 1 };
 
@@ -325,8 +380,16 @@ export class Analyzer {
 
     const d = this.pattern.depth;
     const depth = d ? (d.higherIsBetter ? max[d.metric] : min[d.metric]) : null;
-    this.repLog.push({ index: rec.index, score, areas, faults, depth: depth == null ? null : Math.round(depth * 100) / 100,
-      durationMs: Math.round(s.extT - startT), view, quad });
+    // The moment you got there, not what you did afterwards from that position.
+    const swing = Math.abs(to - rec.from);
+    const there = fr.find((f) => f.t > rec.fromT && f.s != null && Math.abs(f.s - to) <= swing * 0.15);
+    const arrived = there ? there.t : s.extT;
+    const rep = { score, areas, faults, depth: depth == null ? null : Math.round(depth * 100) / 100,
+      durationMs: Math.round(s.extT - startT), view, quad, swing, start: rec.start, turn: { ...this.lookAt(arrived), swing }, t: arrived };
+    this.lastRep = rep;
+    if (!this.set.add(rep)) return;
+    this.set.reps.forEach((r, i) => { r.index = i + 1; });
+    this.justDone = rep;
   }
 
   /* Call when the set ends, so the very last rep is judged too. */

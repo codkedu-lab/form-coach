@@ -5,6 +5,8 @@
  *                     written technique advice and goes in your weight log.
  *   options.disable = checks from the pattern that do not apply here
  *                     (a bench press cannot have sagging hips).
+ *   options.fixedBar = your hands hold a bar that stays put and your body moves
+ *                     (pull-ups). Counted by the body rising, see grip.js.
  *   options.view    = overrides the pattern's usual camera position.
  *   options.tips    = advice specific to this exercise, shown before the set.
  */
@@ -115,13 +117,13 @@ const E = [
   ['Inverted Row', 'hpull', { disable: ['upright'] }],
 
   /* ---------------- VERTICAL PULL ---------------- */
-  ['Pull-Up', 'vpull'],
-  ['Weighted Pull-Up', 'vpull'],
-  ['Self-Assisted Pull-Up', 'vpull', { tips: ['Use the least help that still lets you reach the top. The top half is the point.'] }],
-  ['Chin-Up', 'vpull'],
+  ['Pull-Up', 'vpull', { fixedBar: true }],
+  ['Weighted Pull-Up', 'vpull', { fixedBar: true }],
+  ['Self-Assisted Pull-Up', 'vpull', { fixedBar: true, tips: ['Use the least help that still lets you reach the top. The top half is the point.'] }],
+  ['Chin-Up', 'vpull', { fixedBar: true }],
   ['Cable Lat Pulldown', 'vpull', { disable: ['kipping'], tips: ['Lean back no more than about 15 degrees and hold it there. Do not rock.'] }],
   ['Lat Pulldown', 'vpull', { disable: ['kipping'] }],
-  ['Muscle-Up', 'vpull', { disable: ['kipping'] }],
+  ['Muscle-Up', 'vpull', { fixedBar: true, disable: ['kipping'] }],
 
   /* ---------------- OLYMPIC / EXPLOSIVE ---------------- */
   ['Power Clean', 'olympic'],
@@ -249,6 +251,9 @@ function build() {
       cameraCoached: !!pattern,
       group: pattern ? pattern.group : 'Other',
       disable: new Set(opts.disable || []),
+      fixedBar: !!opts.fixedBar,         // you hang from a bar that cannot move
+      // Moving across the floor is part of these, so changing place says nothing.
+      walks: ['carry', 'olympic'].includes(patternId) || /walking|step/i.test(name),
       needs: pattern ? pattern.needs : [],
       view: opts.view || (pattern ? pattern.camera.best : null),
       tips: opts.tips || [],

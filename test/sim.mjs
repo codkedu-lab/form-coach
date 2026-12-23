@@ -281,10 +281,61 @@ check('leaning back to press is DANGER',
   { reps: 1, faults: ['leanback'] });
 
 console.log('\n=== PULL ===');
-check('full-range pull-up', play(A('Pull-Up'), (v) => facing({ reach: v }), 0.275, 0.12),
+/* Hanging from a bar: the hands stay put and the whole body goes up. */
+function onBar(reach) { return facing({ reach }).map((p) => ({ ...p, y: p.y - (0.275 - reach) })); }
+{
+  /* The whole story, second by second: walk in, reach, jump up, hang, three
+   * pull-ups, drop off, shake the arms out, walk away. Only three may count. */
+  const an = A('Pull-Up'), log = [];
+  let t = 0;
+  const go = (sec, f) => { for (let i = 0; i < sec * 30; i++) { t += 33; const st = an.update(shrink(f(i / (sec * 30))), 1, t); log.push(st.reps); } };
+  const move = (pts, dx, dy) => pts.map((p) => ({ ...p, x: p.x + dx, y: p.y + dy }));
+  const ease = (k) => (1 - Math.cos(Math.PI * k)) / 2, arms = (k) => Math.abs(Math.sin(k * Math.PI * 3));
+  const mix = (a, b, k) => a.map((p, i) => ({ ...p, x: p.x + (b[i].x - p.x) * k, y: p.y + (b[i].y - p.y) * k }));
+  const ground = 0.09, stand = move(facing({}), 0, ground), hang = onBar(0.275), ready = move(facing({ reach: 0.12 }), 0, ground);
+  go(2, (k) => move(facing({ armpit: 10 + 30 * arms(k) }), 0.2 * (1 - k), ground));        // walk in, arms swinging
+  go(1.2, () => stand);                                                                     // stand still
+  go(0.6, (k) => mix(stand, ready, ease(k)));                                               // hands up by the head
+  go(0.5, () => ready);
+  go(0.35, (k) => mix(ready, hang, ease(k)));                                               // jump to the bar
+  go(1, () => hang);
+  const before = an.reps;
+  for (let r = 0; r < 3; r++) go(2.4, (k) => onBar(0.275 - 0.155 * ease(k < 0.5 ? k * 2 : 2 - k * 2)));
+  go(0.4, () => hang);
+  const after = an.reps;
+  go(0.3, (k) => mix(hang, ready, k));                                                      // let go and land
+  go(0.6, (k) => mix(ready, stand, ease(k)));
+  go(3, (k) => move(facing({ armpit: 10 + 60 * arms(k) }), 0, ground));                     // shake the arms
+  go(2, (k) => move(facing({ armpit: 10 + 30 * arms(k) }), 0.2 * k, ground));               // walk off
+  an.finish();
+  const ok = before === 0 && after === 3 && an.reps === 3 && Math.max(...log) === 3;
+  (ok ? pass++ : fail++);
+  console.log(`${ok ? 'PASS' : 'FAIL'}  pull-ups: jumping up and dropping off do not count (before ${before}, after three ${after}, at the end ${an.reps})`);
+}
+{
+  // The same idea for weights: lift them up, five presses, put them down, walk off.
+  const an = A('Shoulder Press'); let t = 0;
+  const go = (sec, f) => { for (let i = 0; i < sec * 30; i++) { t += 33; an.update(shrink(f(i / (sec * 30))), 1, t); } };
+  const ease = (k) => (1 - Math.cos(Math.PI * k)) / 2, mix = (a, b, k) => a.map((p, i) => ({ ...p, x: p.x + (b[i].x - p.x) * k, y: p.y + (b[i].y - p.y) * k }));
+  const down = facing({ armpit: 12 }), rack = facing({ reach: 0.12 });
+  const swingArms = (k) => mix(down, facing({ reach: 0.02 }), Math.abs(Math.sin(k * Math.PI * 2)));
+  go(1.5, () => down); go(3, swingArms); go(1.5, (k) => mix(down, rack, ease(k))); go(1, () => rack);
+  for (let r = 0; r < 5; r++) go(2.2, (k) => facing({ reach: 0.12 + 0.155 * ease(k < 0.5 ? k * 2 : 2 - k * 2) }));
+  go(0.8, () => rack); go(1, (k) => mix(rack, down, ease(k))); go(3, swingArms); go(2, () => down);
+  an.finish(); const ok = an.reps === 5; (ok ? pass++ : fail++);
+  console.log(`${ok ? 'PASS' : 'FAIL'}  presses: lifting the weights and putting them down do not count (${an.reps} of 5)`);
+}
+{
+  // Reaching for the bar again and again without ever hanging is nothing.
+  const an = A('Pull-Up'); let t = 0;
+  for (let i = 0; i < 300; i++) { t += 33; an.update(shrink(facing({ reach: 0.2 + 0.075 * Math.sin(i / 8) })), 1, t); }
+  an.finish(); const ok = an.reps === 0; (ok ? pass++ : fail++);
+  console.log(`${ok ? 'PASS' : 'FAIL'}  moving the hands up and down is not a pull-up (${an.reps})`);
+}
+check('full-range pull-up', play(A('Pull-Up'), onBar, 0.275, 0.12),
   { reps: 1, faults: [] });
 check('half pull-up is counted and flagged',
-  play(A('Pull-Up'), (v) => facing({ reach: v }), 0.275, 0.215),
+  play(A('Pull-Up'), onBar, 0.275, 0.205),
   { reps: 1, faults: ['top'] });
 
 console.log('\n=== EVERY OTHER PATTERN: does it count, and stay quiet on a clean rep? ===');

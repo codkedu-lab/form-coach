@@ -120,8 +120,14 @@ Get into position and hold still for a second. It says "Go" when it starts. If
 the label at the top shows a ✕, you are facing the wrong way.
 
 **"It counted a rep I did not do."**
-Something else moving in the frame, or a very baggy top. Train against a plain
-background if you can.
+Getting ready, jumping to the bar, dropping off and putting weights down are left
+out by themselves. For the first one or two reps the app is still learning what your
+rep looks like, so the number can drop by one early in a set. If it is still wrong
+at the end, change it with − and + before you save. Someone walking behind you, or a
+very baggy top, makes it harder.
+
+**Pull-ups:** the whole bar and your hands must be in the picture. Counting starts
+when you hang, and stops when you let go.
 
 **"The screen flashed red."**
 That is the strongest warning, for example a rounding back or knees falling

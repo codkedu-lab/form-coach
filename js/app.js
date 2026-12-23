@@ -318,7 +318,7 @@ async function startLive() {
     'mirror', session.facing === 'user' && store.settings().mirror !== false);
 
   session.guideSaid = performance.now();
-  coach.say(`${e.name}. ${e.view === 'side' ? 'Stand side-on' : e.view === 'front' ? 'Face the phone' : 'Turn your back to the phone'}, and hold still when you are ready.`);
+  coach.say(`${e.name}. ${e.view === 'side' ? 'Stand side-on' : e.view === 'front' ? 'Face the phone' : 'Turn your back to the phone'}, ${e.fixedBar ? 'then take hold of the bar and hang' : 'and hold still when you are ready'}.`);
   await requestWakeLock();
   loop();
   if (store.settings().recordAuto) startRecording();
@@ -336,7 +336,7 @@ function releaseWakeLock() {
 /* You are standing three metres from the screen, so setup advice is spoken too:
  * once it has been true for two seconds, then every nine. */
 function speakGuidance(guidance, now) {
-  const text = guidance ? guidance.text.split(/(?<=[.…])\s/)[0] : '';
+  const text = guidance && !guidance.quiet ? guidance.text.split(/(?<=[.…])\s/)[0] : '';
   if (text !== session.guideText) { session.guideText = text; session.guideSince = now; return; }
   if (!text || now - session.guideSince < 2000 || now - session.guideSaid < 9000) return;
   session.guideSaid = now;
