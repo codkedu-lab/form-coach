@@ -1,0 +1,277 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Form Coach — AI Personal Trainer</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="A personal trainer that watches you through your phone camera, counts reps, corrects your form out loud, and tracks your progress. Runs entirely on your device.">
+<meta name="theme-color" content="#0d1117">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Form Coach">
+<link rel="manifest" href="./manifest.json">
+<link rel="apple-touch-icon" href="./icons/icon-192.png">
+<link rel="icon" href="./icons/icon-192.png">
+<link rel="stylesheet" href="./css/app.css">
+</head>
+<body>
+
+<div id="app">
+
+  <!-- ===================== HOME ===================== -->
+  <section class="view" id="view-home">
+    <header class="top">
+      <h1>Form&nbsp;Coach</h1>
+      <p class="tagline">Your trainer, running on this phone</p>
+    </header>
+
+    <div class="rings" id="home-rings"></div>
+
+    <div class="card" id="home-install" hidden></div>
+
+    <div class="card" id="home-today"></div>
+
+    <h2 class="sec">Start a set</h2>
+    <div class="ex-grid" id="home-exercises"></div>
+
+    <h2 class="sec">Recent</h2>
+    <div id="home-recent" class="list"></div>
+  </section>
+
+  <!-- ===================== TRAIN ===================== -->
+  <section class="view" id="view-train">
+
+    <!-- step 1: choose -->
+    <div id="train-choose">
+      <header class="top"><h1>Camera coach</h1>
+        <p class="tagline">Pick a movement. I will watch, count and correct.</p></header>
+      <div class="ex-grid" id="train-exercises"></div>
+      <div class="card note">
+        <strong>Not listed?</strong>
+        <p>Bench press and most machine work cannot be judged reliably by a camera
+           — you are lying down or the bar hides your body. Log those by hand in
+           <a href="#log">Log</a>; they still count toward your strength targets.</p>
+      </div>
+    </div>
+
+    <!-- step 2: set up the shot -->
+    <div id="train-setup" hidden>
+      <header class="top"><h1 id="setup-name">Exercise</h1></header>
+      <div class="card">
+        <h3>Place your phone</h3>
+        <p id="setup-text" class="big"></p>
+        <ul class="tips">
+          <li>Lean the phone against something solid at about hip height.</li>
+          <li>Make sure the room is bright and you are not backlit by a window.</li>
+          <li>Wear something that is not the same colour as the wall behind you.</li>
+        </ul>
+      </div>
+      <div class="card" id="setup-privacy">
+        <h3>Your camera stays private</h3>
+        <p>The video is analysed inside this phone and is never recorded, saved or
+           uploaded. Nothing is sent anywhere.</p>
+      </div>
+      <div class="row">
+        <button class="btn ghost" id="setup-back">Back</button>
+        <button class="btn primary" id="setup-start">Start camera</button>
+      </div>
+      <p class="status" id="setup-status"></p>
+    </div>
+
+    <!-- step 3: live -->
+    <div id="train-live" hidden>
+      <div class="stage">
+        <video id="cam" playsinline muted autoplay></video>
+        <canvas id="overlay"></canvas>
+
+        <div class="hud-top">
+          <div class="hud-chip" id="hud-name">—</div>
+          <button class="hud-btn" id="btn-flip" title="Switch camera" aria-label="Switch camera">⟲</button>
+        </div>
+
+        <div class="hud-counter">
+          <div class="count" id="hud-count">0</div>
+          <div class="count-sub" id="hud-countsub">reps</div>
+        </div>
+
+        <div class="hud-score">
+          <div class="score-v" id="hud-score">—</div>
+          <div class="score-t">form</div>
+        </div>
+
+        <div class="hud-cue" id="hud-cue" hidden></div>
+        <div class="hud-guidance" id="hud-guidance" hidden></div>
+
+        <div class="hud-bottom">
+          <button class="btn light" id="btn-finish">Finish set</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- step 4: result -->
+    <div id="train-result" hidden>
+      <header class="top"><h1>Set complete</h1></header>
+      <div class="card result-head" id="result-head"></div>
+      <div class="card" id="result-faults"></div>
+      <div class="card" id="result-reps"></div>
+      <div class="row">
+        <button class="btn ghost" id="result-discard">Discard</button>
+        <button class="btn primary" id="result-save">Save set</button>
+      </div>
+      <button class="btn block ghost" id="result-again">Save and do another set</button>
+    </div>
+  </section>
+
+  <!-- ===================== LOG ===================== -->
+  <section class="view" id="view-log">
+    <header class="top"><h1>Weight log</h1>
+      <p class="tagline">Bench press, deadlifts, machines — anything the camera cannot judge.</p></header>
+
+    <form class="card" id="lift-form">
+      <label for="lift-name">Exercise</label>
+      <input list="lift-names" id="lift-name" name="lift-name" placeholder="Bench Press" autocomplete="off" required>
+      <datalist id="lift-names"></datalist>
+
+      <div class="grid3">
+        <div>
+          <label for="lift-weight">Weight</label>
+          <input type="number" id="lift-weight" name="lift-weight" inputmode="decimal" step="0.5" min="0" placeholder="60">
+        </div>
+        <div>
+          <label for="lift-reps">Reps</label>
+          <input type="number" id="lift-reps" name="lift-reps" inputmode="numeric" step="1" min="1" placeholder="8" required>
+        </div>
+        <div>
+          <label for="lift-sets">Sets</label>
+          <input type="number" id="lift-sets" name="lift-sets" inputmode="numeric" step="1" min="1" value="1" required>
+        </div>
+      </div>
+
+      <label for="lift-unit">Unit</label>
+      <select id="lift-unit" name="lift-unit">
+        <option value="kg">kilograms (kg)</option>
+        <option value="lb">pounds (lb)</option>
+      </select>
+
+      <label for="lift-note">Note <span class="opt">(optional)</span></label>
+      <input type="text" id="lift-note" name="lift-note" placeholder="felt heavy, last set to failure" autocomplete="off">
+
+      <button class="btn primary block" type="submit">Add to log</button>
+      <p class="status" id="lift-status"></p>
+    </form>
+
+    <h2 class="sec">Logged</h2>
+    <div id="log-list" class="list"></div>
+  </section>
+
+  <!-- ===================== PROGRESS ===================== -->
+  <section class="view" id="view-progress">
+    <header class="top"><h1>Progress</h1>
+      <p class="tagline">Are you getting stronger, and are you turning up?</p></header>
+
+    <div class="rings" id="prog-rings"></div>
+
+    <div class="card">
+      <h3>Working sets per week</h3>
+      <p class="hint">Camera sets plus logged sets. The dashed line is your weekly target.</p>
+      <div id="chart-sets"></div>
+    </div>
+
+    <div class="card">
+      <h3>Days trained</h3>
+      <p class="hint">Each square is a day. Darker means more sets.</p>
+      <div id="chart-days"></div>
+    </div>
+
+    <div class="card">
+      <h3>Weight lifted per week</h3>
+      <p class="hint">Total kilograms moved each week (weight × reps × sets) from your log. Pounds are converted to kg so weeks can be compared. The clearest sign you are getting stronger.</p>
+      <div id="chart-volume"></div>
+    </div>
+
+    <div class="card">
+      <h3>Form score trend</h3>
+      <p class="hint">The average score of each camera set, newest on the right.</p>
+      <div id="chart-score"></div>
+    </div>
+
+    <div class="card">
+      <h3>Your most common mistakes</h3>
+      <p class="hint">Fix the top one and everything else gets easier.</p>
+      <div id="chart-faults"></div>
+    </div>
+
+    <div class="card">
+      <h3>Personal bests</h3>
+      <p class="hint">Estimated one-rep max, so sets of different weights and reps can be compared.</p>
+      <div id="prog-pbs"></div>
+    </div>
+  </section>
+
+  <!-- ===================== SETTINGS ===================== -->
+  <section class="view" id="view-settings">
+    <header class="top"><h1>Settings</h1></header>
+
+    <div class="card">
+      <h3>Weekly targets</h3>
+      <label for="set-sets">Working sets per week</label>
+      <input type="number" id="set-sets" min="1" max="500" step="1">
+      <label for="set-days">Days trained per week</label>
+      <input type="number" id="set-days" min="1" max="7" step="1">
+      <label for="set-bw">Your bodyweight <span class="opt">(optional, kg)</span></label>
+      <input type="number" id="set-bw" min="20" max="400" step="0.5">
+    </div>
+
+    <div class="card">
+      <h3>Coaching</h3>
+      <label class="switch"><input type="checkbox" id="set-voice"><span>Speak corrections out loud</span></label>
+      <label class="switch"><input type="checkbox" id="set-mirror"><span>Mirror the picture (front camera)</span></label>
+      <label for="set-gap">Seconds between spoken cues</label>
+      <input type="number" id="set-gap" min="1" max="15" step="1">
+      <label for="set-unit">Default weight unit</label>
+      <select id="set-unit">
+        <option value="kg">kilograms (kg)</option>
+        <option value="lb">pounds (lb)</option>
+      </select>
+    </div>
+
+    <div class="card">
+      <h3>Your data</h3>
+      <p class="hint">Everything is stored only on this phone. Clearing your browser data
+        deletes it, so keep a backup.</p>
+      <button class="btn block ghost" id="btn-export">Copy backup to clipboard</button>
+      <label for="import-text">Restore from a backup</label>
+      <textarea id="import-text" rows="3" placeholder="Paste a backup here"></textarea>
+      <button class="btn block ghost" id="btn-import">Restore</button>
+      <button class="btn block danger-ghost" id="btn-wipe">Erase everything</button>
+      <p class="status" id="data-status"></p>
+    </div>
+
+    <div class="card">
+      <h3>About</h3>
+      <p>Body tracking by Google's MediaPipe Pose Landmarker, running on this
+         device. The model and the engine are served from this app, so once
+         installed it works with no internet.</p>
+      <p><strong>This is not medical advice.</strong> A camera cannot see your
+         spine, your joints or your pain. If a movement hurts, stop. If you are
+         new to barbell training, get a human coach to watch your first sessions.</p>
+      <p class="hint" id="about-engine"></p>
+    </div>
+  </section>
+
+  <!-- ===================== NAV ===================== -->
+  <nav class="tabs" id="tabs">
+    <a href="#home"     data-tab="home"><span class="ti">◇</span><span>Home</span></a>
+    <a href="#train"    data-tab="train"><span class="ti">◉</span><span>Coach</span></a>
+    <a href="#log"      data-tab="log"><span class="ti">▤</span><span>Log</span></a>
+    <a href="#progress" data-tab="progress"><span class="ti">◴</span><span>Progress</span></a>
+    <a href="#settings" data-tab="settings"><span class="ti">⚙</span><span>Settings</span></a>
+  </nav>
+
+  <div id="toast" class="toast" hidden></div>
+</div>
+
+<script type="module" src="./js/app.js"></script>
+</body>
+</html>
