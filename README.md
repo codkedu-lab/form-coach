@@ -9,7 +9,7 @@ leaves the phone.
 
 - **My program** – built from your main goal, a second goal, muscles to bring up, and your own target (for example deadlift 200 kg by June). Eight goals to choose from.
 - **Record** – films the set with skeleton, reps, score and the coach's words, and saves it to your phone.
-- **Dashboard** – strength, sets, weight moved, posture, mistakes and best results, filtered by date, movement, body part or type.
+- **Results** – strength, sets, weight moved, posture, mistakes and best results, filtered by date, movement, body part or type.
 - **Suggested weight** – for every exercise, with the reason. Good form comes first: flagged reps never earn more weight.
 - **Camera coach** – 165 exercises. Tells you where to stand, starts by itself when you hold still, and speaks corrections.
 - **Posture score** – five parts: back and trunk; knees, feet and joints; range of motion; control; left–right balance. Parts the camera cannot see from that angle are left blank.

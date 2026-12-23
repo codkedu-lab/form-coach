@@ -129,7 +129,7 @@ inward. Stop the set, use less weight, and read the advice on the next screen.
 The phone never vibrates, so it is safe on a tripod.
 
 **"There is no sound."**
-Go to **Settings** and check *Speak corrections out loud* is on. On an iPhone,
+Tap the **gear** on the Today screen and check *Speak corrections* is on. On an iPhone,
 also check the silent switch on the side of the phone is not set to silent.
 
 **"It refuses the camera."**
@@ -139,7 +139,7 @@ On Android: tap the padlock next to the web address in Chrome → **Permissions*
 
 **"My workouts disappeared."**
 They live in your phone's browser storage, and clearing browsing data wipes
-them. Go to **Settings → Copy backup to clipboard** every so often and email it
+them. Tap the **gear** on the Today screen, then **Copy a backup**, every so often and email it
 to yourself. To restore, paste it into the restore box.
 
 **"The page looks broken after an update."**
