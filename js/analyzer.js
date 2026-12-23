@@ -32,7 +32,7 @@ export class Analyzer {
   constructor(entry) {
     this.entry = entry;                      // a catalog entry
     this.pattern = entry.pattern;
-    this.smoother = new Smoother(0.55);
+    this.smoother = new Smoother();
     this.metrics = new Metrics();
     this.checkCache = {};
     this.reset();
@@ -110,7 +110,7 @@ export class Analyzer {
     }
 
     this.raw = landmarks;      // drawn as it is; only the judging uses the smoothed copy
-    const lms = this.smoother.push(landmarks);
+    const lms = this.smoother.push(landmarks, dt);
     const m = this.metrics.compute(lms, aspect, tMs);
     // Share the body-size reference BEFORE any check runs, or every rule that
     // scales to your proportions silently sees nothing and never fires.
@@ -315,14 +315,28 @@ export class Analyzer {
     for (const [a, n] of Object.entries(areaSeen)) if (n > fr.length / 2) areas[a] = 100;
     for (const f of faults) areas[f.area] = Math.max(0, (areas[f.area] ?? 100) - AREA_LOSS[f.severity]);
 
+    // Trunk against shin at the deepest point: which one leans more decides
+    // whether the thighs or the hips do more of the work.
+    let quad = null;
+    if (['squat', 'lunge'].includes(this.pattern.id) && view === 'side') {
+      const low = fr.reduce((a, f) => (f.v != null && (a == null || f.v < a.v) ? f : a), null);
+      if (low && low.m.seen.feet >= VIS_THRESHOLD && low.m.shinTilt != null) quad = Math.round(low.m.shinTilt - low.m.torsoTilt);
+    }
+
     const d = this.pattern.depth;
     const depth = d ? (d.higherIsBetter ? max[d.metric] : min[d.metric]) : null;
     this.repLog.push({ index: rec.index, score, areas, faults, depth: depth == null ? null : Math.round(depth * 100) / 100,
-      durationMs: Math.round(s.extT - startT), view });
+      durationMs: Math.round(s.extT - startT), view, quad });
   }
 
   /* Call when the set ends, so the very last rep is judged too. */
   finish() { this.judgeOpen(this.lastT); }
+
+  /* Average over the set, or null when it could not be seen. */
+  quadLean() {
+    const v = this.repLog.map((r) => r.quad).filter((x) => x != null);
+    return v.length ? Math.round(v.reduce((a, b) => a + b, 0) / v.length) : null;
+  }
 
   averageScore() {
     if (!this.repLog.length) return null;

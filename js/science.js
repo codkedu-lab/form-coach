@@ -1,5 +1,5 @@
-/* science.js — what the rules are based on. Only research from the last five
- * years (2022 or later). `sure`: 'strong' | 'some' | 'rule' (our own setting,
+/* science.js — what the rules are based on. Research from the last five years
+ * (2022 or later), except the strongman goal, where the latest review is older. `sure`: 'strong' | 'some' | 'rule' (our own setting,
  * not a research finding). Read as summaries and abstracts, not full papers. */
 export const SCIENCE = [
   { topic: 'How heavy and how many sets', year: 2026, sure: 'strong', used: 'Your program',
@@ -36,7 +36,19 @@ export const SCIENCE = [
     text: 'Tests of this type of body tracking on squats found errors from a few degrees up to about 15, and that the camera position matters a lot. Treat angles as good estimates.', link: 'https://arxiv.org/abs/2503.14760' },
   { topic: 'The angle limits and the posture score', year: null, sure: 'rule', used: 'Every green, yellow and red judgement',
     text: 'These cut-off numbers are this app’s own settings. They follow common coaching standards and were adjusted using recordings of real people. No study gives one correct number for everyone.' },
-  { topic: 'Endurance, strongman, and core and posture goals', year: null, sure: 'rule', used: 'Those three goals',
-    text: 'We did not find a strong review from the last five years for these programs, so they follow common coaching practice.' },
+  { topic: 'Muscle endurance goal', year: 2022, sure: 'some', used: 'The “endurance” goal: 15 or more reps',
+    text: 'Hackett and colleagues, a review of studies: sets of 15 or more reps improved endurance more than fewer reps, when tested with a weight matched to your new strength.', link: 'https://www.sciencedirect.com/science/article/abs/pii/S0765159722000405' },
+  { topic: 'Strongman goal', year: 2019, sure: 'some', used: 'The “strongman” goal: carries and sandbags on top of the big lifts',
+    text: 'Hindle and colleagues, the latest full review we found: only eleven studies, so little is proven. A 2015 trial by Winwood found strongman and normal lifting gave similar results over 7 weeks, which is why the big lifts stay in.', link: 'https://pmc.ncbi.nlm.nih.gov/articles/PMC6901656/' },
+  { topic: 'Core and posture goal', year: 2026, sure: 'some', used: 'The “core and posture” goal: extra upper-back and trunk work',
+    text: 'A review of 15 studies in students found exercise improved forward head, rounded shoulders and a rounded upper back. The studies were small, and it is not known how long the change lasts.', link: 'https://www.frontiersin.org/journals/public-health/articles/10.3389/fpubh.2026.1986429/full' },
+  { topic: 'More quads in the squat', year: 2026, sure: 'some', used: 'Heels raised, the “quads” leg style',
+    text: 'A small lab study found raising the heels made squats deeper and used the quads much more. The glutes still worked hard, so this shifts the balance; it does not switch the glutes off.', link: 'https://pmc.ncbi.nlm.nih.gov/articles/PMC12820588/' },
+  { topic: 'Upright back, more quads', year: 2024, sure: 'some', used: '“Quads or hips?” after squats',
+    text: 'Straub and Powers: a more upright back loads the knees more and the hips less. The 8-degree line comes from one 2021 study of 16 people (Barrack), so use it as a direction, not a pass mark.', link: 'https://pmc.ncbi.nlm.nih.gov/articles/PMC10987311/' },
+  { topic: 'Trap bar deadlift for more legs', year: 2025, sure: 'some', used: 'Trap bar as your main deadlift',
+    text: 'In trained women the trap bar loaded the knees more than a normal deadlift. Any deadlift is still mainly a hip and back lift.', link: 'https://pubmed.ncbi.nlm.nih.gov/39705135/' },
+  { topic: 'Muscle up, fat down, and protein', year: 2025, sure: 'some', used: 'Protein advice',
+    text: 'A review of trained people eating less than they burn: more protein, up to about 1.9 g per kg of body weight a day, went with losing less muscle.', link: 'https://journals.lww.com/nsca-scj/fulltext/9900/effect_of_dietary_protein_on_fat_free_mass_in.179.aspx' },
 ];
 export const SURE = { strong: 'Good evidence', some: 'Some evidence', rule: 'Our own setting' };

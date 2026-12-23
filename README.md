@@ -19,13 +19,15 @@ leaves the phone.
 
 - The science behind each rule, and how strong it is, is in **Settings → The science behind this app** (`js/science.js`).
 - The angle limits are this app's own settings, not from a study.
-- Research used is from 2022 or later.
+- Research used is from 2022 or later, except for the strongman goal, where the latest full review is from 2019.
 - On recordings kept aside for testing, the rep count was within one of a human count in 93% of sets. Details: [test/README.md](test/README.md).
 - Hip thrusts, Romanian deadlifts, side planks and twists were only checked on photos of real people, not video. The app says so on those.
 - A bend can only be measured when it happens **across** the picture. A bend toward or away from the camera is almost invisible, which is why the camera position matters.
 - It cannot see your spine or feel your pain. It is not medical advice.
 
 ## Put it on your phone
+
+Address: https://codkedu-lab.github.io/form-coach/
 
 See [INSTALL.md](INSTALL.md).
 

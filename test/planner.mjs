@@ -27,11 +27,11 @@ r = s([lift('Weighted Pull-Up', '2026-12-20', 0, 12)], [], 'Weighted Pull-Up', {
 r = s([lift('Barbell Bench Press', '2026-12-20', 91, 6)], [], 'Barbell Bench Press', T); ok('suggests a weight you can load', r.weight === 92.5, String(r.weight));
 
 let combos = 0; const broken = new Set();
-const targets = [null, { type: 'lift', name: 'Deadlift', kg: 200 }, { type: 'reps', name: 'Pull-Up', reps: 15 }, { type: 'hold', name: 'Front Plank', seconds: 180 }, { type: 'lift', name: 'Dumbbell Hammer Curl', kg: 30 }, { type: 'weight', kg: 70 }];
+const targets = [null, { type: 'improve', name: 'Pull-Up' }, { type: 'lift', name: 'Deadlift', kg: 200 }, { type: 'reps', name: 'Pull-Up', reps: 15 }, { type: 'hold', name: 'Front Plank', seconds: 180 }, { type: 'lift', name: 'Dumbbell Hammer Curl', kg: 30 }, { type: 'weight', kg: 70 }];
 for (const goal of Object.keys(P.GOALS)) for (const second of [null, 'fatloss', 'power', 'strongman', 'core']) for (const days of [2, 3, 4, 5, 6]) for (const minutes of [30, 45, 60, 90])
   for (const equip of ['gym', 'db']) for (const avoid of [[], ['back'], ['knees'], ['back', 'knees', 'shoulders']]) for (const [ti, target] of targets.entries()) {
-    combos++; const focus = ti % 2 ? ['Chest', 'Core'] : ti === 2 ? ['Back'] : [];
-    const prof = { goal, second, days, minutes, equip, avoid, target, focus }; const w = P.buildWeek(prof, combos % 6);
+    combos++; const focus = [[], ['Back', 'Shoulders', 'Arms'], ['Chest', 'Core'], ['Back'], ['Arms', 'Chest'], [], ['Quads', 'Glutes']][ti]; const legs = ['balanced', 'quads', 'glutes'][combos % 3];
+    const prof = { goal, second, days, minutes, equip, avoid, target, focus, legs }; const w = P.buildWeek(prof, combos % 6);
     const tag = JSON.stringify(prof);
     if (w.length !== days) broken.add('days ' + tag);
     for (const d of w) {
@@ -40,14 +40,19 @@ for (const goal of Object.keys(P.GOALS)) for (const second of [null, 'fatloss', 
       if (new Set(d.items.map((x) => x.name)).size !== d.items.length) broken.add('duplicate ' + tag);
       if (d.items.some((x) => !(x.lo > 0) || x.hi < x.lo || !x.sets)) broken.add('range ' + tag);
     }
-    if (P.isLiftTarget(target) && w.filter((d) => d.items.some((x) => x.name === target.name)).length !== 2) broken.add('target not twice ' + tag);
+    if (P.isLiftTarget(target) && w.filter((d) => d.items.some((x) => x.target)).length !== 2) broken.add('target not twice ' + tag);
   }
 ok(`${combos} program settings all give a sane week`, !broken.size, `${broken.size} ${[...broken].slice(0, 4).join(' | ')}`);
 const wk = P.buildWeek(P.DEFAULT_PROFILE); const sets = P.weeklySets(wk);
 ok('default week gives big muscles about 10 sets', ['Quads', 'Hamstrings', 'Glutes', 'Back', 'Chest', 'Shoulders'].every((m) => sets[m] >= 8), JSON.stringify(sets));
 const show = (t, w) => { console.log(`   ${t}`); for (const d of w) console.log(`      ${d.title} (${d.minutes} min): ${d.items.map((x) => `${x.name} ${x.sets}x${x.lo}-${x.hi}${x.unit === 's' ? 's' : ''}`).join(', ')}${d.cardio ? `, cardio ${d.cardio}` : ''}`); };
 show('stronger + lose fat', wk);
-show('target: deadlift 200', P.buildWeek({ ...P.DEFAULT_PROFILE, second: null, target: targets[1] }));
+show('target: deadlift 200', P.buildWeek({ ...P.DEFAULT_PROFILE, second: null, target: targets[2] }));
+const mine = P.buildWeek(P.MY_PROFILE), ms = P.weeklySets(mine);
+show('MY PROGRAM: strong all round, pull-ups, shoulders, lats, arms, quads', mine);
+ok('my program: back, shoulders and arms get the most work', Math.min(ms.Back, ms.Shoulders, ms.Arms) >= 12 && ms.Chest >= 6, JSON.stringify(ms));
+ok('my program: legs lean to quads, not glutes', ms.Quads > ms.Glutes * 1.3 && ms.Hamstrings >= 3);
+ok('my program: pull-ups twice, heavy and clean', mine.filter((d) => d.items.some((x) => /Pull-Up/.test(x.name))).length === 2);
 show('power', P.buildWeek({ ...P.DEFAULT_PROFILE, goal: 'power', second: null }));
 const f0 = P.weeklySets(P.buildWeek({ ...P.DEFAULT_PROFILE, second: null, minutes: 90 })), f1 = P.weeklySets(P.buildWeek({ ...P.DEFAULT_PROFILE, second: null, minutes: 90, focus: ['Chest'] }));
 ok('focus on chest gives chest more sets', f1.Chest > f0.Chest, `${f0.Chest} -> ${f1.Chest}`);

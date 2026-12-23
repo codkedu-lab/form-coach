@@ -276,7 +276,9 @@ function chooseExercise(id) {
 }
 
 function briefHTML(e, logOnly) {
-  const points = [...(e.pattern?.brief || []), ...e.tips];
+  const quads = plan().profile.legs === 'quads' ? { squat: ['For more quads: heels on small plates or lifting shoes, chest tall, knees forward over your toes.'], lunge: ['For more quads: stay upright, take a shorter step and let the front knee travel forward.'],
+    deadlift: [/trap/i.test(e.name) ? 'For more legs: start with your hips a little lower and your chest up, then push the floor away.' : 'A deadlift is always mostly hips and back. For more legs, use the trap bar.'] }[e.patternId] || [] : [];
+  const points = [...quads, ...(e.pattern?.brief || []), ...e.tips];
   if (!points.length) return '<h3>Technique</h3><p class="hint" style="margin:0">No specific notes for this one.</p>';
   const watching = e.cameraCoached
     ? checksFor(e, e.view).filter((c) => c.severity !== 'tip').map((c) => c.cue)
@@ -572,7 +574,7 @@ function currentSummary() {
     sets: 1,
     avgScore: hold ? (a.holdTotal > 0 ? Math.round((a.holdGood / a.holdTotal) * 100) : null)
                    : a.averageScore(),
-    faults, posture: a.posture(),
+    faults, posture: a.posture(), quad: hold ? null : a.quadLean(),
     weight: hold ? null : session.weight, unit: store.settings().unit, rir: session.rir,
     repLog: a.repLog.map((r) => ({ score: r.score, depth: r.depth, danger: r.faults.some((f) => f.severity === 'danger') })),
   };
@@ -605,6 +607,8 @@ function showResult() {
   $('result-posture').innerHTML = `<h3>Posture score</h3>${postureBars(sum.posture)}
     ${e.pattern.realVideo ? '' : '<p class="hint" style="margin:10px 0 0">Still learning: this movement was only tested on photos of real people, not video. Trust your own feeling first.</p>'}`;
   $('result-posture').hidden = sum.avgScore == null;
+  $('result-quad').hidden = sum.quad == null;
+  $('result-quad').innerHTML = sum.quad == null ? '' : quadCard(sum.quad);
 
   const advice = session.analyzer.coaching();
   $('result-faults').innerHTML = advice.length
@@ -658,6 +662,16 @@ function saveSet(again) {
   else location.hash = planItem(session.entry.id) ? '#plan' : '#home';
 }
 
+/* 8 degrees: the point where a squat became quad-led in the one study that
+ * measured it (see science.js). */
+const QUAD_AT = 8;
+function quadCard(q) {
+  const wants = plan().profile.legs === 'quads';
+  return `<h3>Quads or hips?</h3><p class="big" style="margin:0 0 6px">${q >= QUAD_AT ? 'Quad-led' : q <= -QUAD_AT ? 'Hip-led' : 'Shared between quads and hips'}</p>
+    <p class="hint" style="margin:0">At the bottom your shin leaned ${q >= 0 ? `${q}° more` : `${-q}° less`} than your back. ${QUAD_AT}° more or above means the quads lead.${wants && q < QUAD_AT
+    ? ' To get there: raise your heels on small plates or wear lifting shoes, keep your chest tall, and let your knees travel forward over your toes.' : ''}</p>`;
+}
+
 /* ===================== posture ===================== */
 
 const word = (n) => (n >= 90 ? 'Excellent' : n >= 80 ? 'Good' : n >= 65 ? 'Fair' : 'Needs work');
@@ -681,7 +695,7 @@ function plan() {
   const db = store.load();
   // No plan yet, or one from an older version of the app.
   if (!db.plan || !planner.GOALS[db.plan.profile?.goal] || !db.plan.profile.focus) {
-    db.plan = { ...planner.newPlan(db.plan?.profile || {}, today()), next: db.plan?.next || 0 };
+    db.plan = { ...planner.newPlan(db.plan ? db.plan.profile : planner.MY_PROFILE, today()), next: db.plan?.next || 0 };
     syncTargets(db.plan); store.save();
   }
   return db.plan;
@@ -723,7 +737,7 @@ function sessionRows(c) {
       <button class="prow-go" data-ex="${esc(it.id)}">
         <span class="exrow-name">${esc(it.name)}</span>
         <span class="prow-load"><i class="act-${a.action}">${ICON[a.action]}</i> ${esc(loadText(a))} · ${it.sets} × ${it.lo}–${it.hi}${it.unit === 's' ? ' s' : ''}</span>
-        <span class="exrow-meta">${esc(a.why)} Rest ${it.rest >= 120 ? `${it.rest / 60} min` : `${it.rest} s`}.</span>
+        <span class="exrow-meta">${it.pair ? `Do it back to back with ${esc(it.pair)}, then rest. ` : ''}${esc(a.why)} Rest ${it.rest >= 120 ? `${it.rest / 60} min` : `${it.rest} s`}.</span>
       </button>
       <span class="prow-side"><b>${n}/${it.sets}</b>${it.target ? '<small class="pill good">my target</small>' : `<button class="mini" data-swap="${esc(it.key)}" aria-label="Swap ${esc(it.name)} for another exercise">Swap</button>`}</span></div>`;
   }).join('');
@@ -743,7 +757,7 @@ function renderPlan() {
     <p class="hint">${c.session.cardio ? `Today: ${c.session.cardio} minutes. ` : ''}Brisk walking, cycling or rowing all count. You should be able to talk but not sing.</p>
     <div class="row" style="margin:0">${[10, 20, 30].map((m) => `<button class="btn ghost" data-cardio="${m}">+${m} min</button>`).join('')}</div>`;
   const sets = planner.weeklySets(c.week);
-  $('plan-week').innerHTML = `<h3>My week</h3><p class="hint">${esc(g.why)}</p>
+  $('plan-week').innerHTML = `<h3>My week</h3><p class="hint">${esc(g.why)}</p>${proteinLine(p.profile)}
     ${c.week.map((d, i) => `<details ${i === c.idx ? 'class="now"' : ''}><summary>${esc(d.title)} <span class="opt">${d.minutes} min</span></summary>
       <ul>${d.items.map((it) => `<li>${esc(it.name)} — ${it.sets} × ${it.lo}–${it.hi}${it.unit === 's' ? ' s' : ''}</li>`).join('')}${d.cardio ? `<li>Cardio — ${d.cardio} min</li>` : ''}</ul></details>`).join('')}
     <p class="hint" style="margin:12px 0 0"><strong>Sets per muscle each week:</strong> ${Object.entries(sets).map(([m, n]) => `${m} ${Math.round(n)}`).join(' · ')}</p>
@@ -752,6 +766,8 @@ function renderPlan() {
   $('pf-second').innerHTML = `<option value="">None</option>${$('pf-goal').innerHTML}`;
   $('pf-second').value = p.profile.second || '';
   $('pf-focus').innerHTML = Object.keys(planner.FOCUS).map((m) => `<button type="button" class="chip ${p.profile.focus.includes(m) ? 'on' : ''}" data-focus="${m}" aria-pressed="${p.profile.focus.includes(m)}">${m}</button>`).join('');
+  $('pf-legs').innerHTML = Object.entries(planner.LEGS).map(([k, l]) => `<option value="${k}">${l}</option>`).join('');
+  $('pf-legs').value = p.profile.legs || 'balanced';
   fillTargetForm(p.profile.target);
   $('pf-days').innerHTML = [2, 3, 4, 5, 6].map((n) => `<option>${n}</option>`).join('');
   $('pf-minutes').innerHTML = [30, 45, 60, 75, 90].map((n) => `<option>${n}</option>`).join('');
@@ -776,7 +792,8 @@ function fillTargetForm(t) {
 function showTargetFields() {
   const type = $('pf-type').value;
   $('pf-target').hidden = !type; $('pf-ex-wrap').hidden = type === 'weight';
-  $('pf-value-label').textContent = type ? `${TARGET_LABEL[type]}${['lift', 'weight'].includes(type) ? ` (${unitNow()})` : ''}` : '';
+  $('pf-value-wrap').hidden = $('pf-by-wrap').hidden = type === 'improve';
+  $('pf-value-label').textContent = type && type !== 'improve' ? `${TARGET_LABEL[type]}${['lift', 'weight'].includes(type) ? ` (${unitNow()})` : ''}` : '';
 }
 
 /* Returns the target, null for none, or a sentence saying what is missing. */
@@ -784,14 +801,22 @@ function readTarget() {
   const type = $('pf-type').value;
   if (!type) return null;
   const v = parseFloat($('pf-value').value);
-  if (!(v > 0)) return 'Type a number for your target.';
+  if (type !== 'improve' && !(v > 0)) return 'Type a number for your target.';
   const t = { type, by: $('pf-by').value || null };
   if (type === 'weight') return { ...t, kg: planner.toKg(v, unitNow()) };
   const e = BY_NAME[$('pf-ex').value.trim().toLowerCase()];
   if (!e || e.name === 'Other') return 'Choose the exercise from the list.';
+  if (type === 'improve') return e.pattern?.type === 'hold' ? 'For a hold, choose “Hold for a certain time”.' : { type, by: null, name: e.name };
   if (type === 'hold' && e.pattern?.type !== 'hold') return `${e.name} is not a hold. Choose a plank or a carry, or change the target type.`;
   if (type !== 'hold' && e.pattern?.type === 'hold') return `${e.name} is measured in time. Change the target type to “Hold for a certain time”.`;
   return { ...t, name: e.name, ...(type === 'lift' ? { kg: planner.toKg(v, unitNow()) } : type === 'reps' ? { reps: Math.round(v) } : { seconds: Math.round(v) }) };
+}
+
+/* Eating matters as much as training for changing your shape, so say how much. */
+function proteinLine(profile) {
+  if (![profile.goal, profile.second].some((g) => ['recomp', 'fatloss'].includes(g))) return '';
+  const kg = (store.load().body || []).filter((b) => b.kg).sort((a, b) => (a.date < b.date ? 1 : -1))[0]?.kg;
+  return `<p class="hint"><strong>Protein:</strong> ${kg ? `about ${Math.round(kg * 1.9 / 5) * 5} g a day at your weight` : 'about 1.9 g a day for every kg you weigh. Save your weight in Results and I will work it out'}. Have kidney problems? Ask your doctor first.</p>`;
 }
 
 function submitPlan(ev) {
@@ -807,7 +832,7 @@ function submitPlan(ev) {
     target.start = same ? old.start : planner.targetStatus(db, target, today()).now;
   }
   const second = $('pf-second').value;
-  db.plan = planner.newPlan({ goal: $('pf-goal').value, second: second && second !== $('pf-goal').value ? second : null, target,
+  db.plan = planner.newPlan({ goal: $('pf-goal').value, second: second && second !== $('pf-goal').value ? second : null, target, legs: $('pf-legs').value,
     focus: [...document.querySelectorAll('#pf-focus .on')].map((x) => x.dataset.focus),
     days: +$('pf-days').value, minutes: +$('pf-minutes').value, equip: $('pf-equip').value,
     avoid: [...document.querySelectorAll('#pf-avoid input:checked')].map((x) => x.value) }, today());
@@ -821,6 +846,12 @@ function renderTarget(el) {
   if (!t) return;
   const st = planner.targetStatus(store.load(), t, today());
   if (t.start == null && st.start != null) t.start = st.start;
+  if (t.type === 'improve') {
+    const body = planner.isBodyweight(BY_NAME[t.name.toLowerCase()]), hv = planner.heavyBest(store.load(), t.name);
+    const val = (v) => (v == null ? 'not tested yet' : body ? `${v} reps` : `${inUnit(v)} ${unitNow()} for one rep (estimate)`);
+    el.innerHTML = `<h3>My priority: ${esc(t.name)}</h3><p class="big" style="margin:0 0 4px">Best lately: ${esc(val(st.now))}${hv ? ` · heaviest +${inUnit(hv.kg)} ${unitNow()} × ${hv.reps}` : ''}</p><p class="hint" style="margin:0">${esc(st.text)}</p>`;
+    return;
+  }
   const show = (v) => (v == null ? '–' : t.type === 'reps' ? `${v} reps` : t.type === 'hold' ? `${v} s` : `${inUnit(v)} ${unitNow()}`);
   const what = t.type === 'weight' ? `Body weight ${show(t.kg)}` : `${t.name}: ${show(st.goal)}`;
   const warn = planner.targetWarning(store.load(), t, today());
@@ -851,9 +882,13 @@ function wireDashboard() {
   $('d-clear').addEventListener('click', () => { Object.assign(filter, { range: '30', from: '', to: '', name: '', group: '', kind: '' }); $('d-range').value = '30'; renderProgress(); });
   $('body-form').addEventListener('submit', (ev) => {
     ev.preventDefault();
-    const v = parseFloat($('body-kg').value);
-    if (!(v > 0)) return;
-    store.addBody(planner.toKg(v, unitNow())); $('body-kg').value = ''; renderProgress(); toast('Body weight saved');
+    const v = {};
+    for (const k of ['kg', 'waist', 'shoulders', 'arm']) {
+      const x = parseFloat($(`body-${k}`).value);
+      if (x > 0) v[k] = k === 'kg' ? planner.toKg(x, unitNow()) : x;
+    }
+    if (!Object.keys(v).length) { toast('Fill in at least one'); return; }
+    store.addBody(v); ev.target.reset(); renderProgress(); toast('Saved');
   });
   $('dash').addEventListener('click', (ev) => {
     const b = ev.target.closest('[data-del-row]');
@@ -910,9 +945,14 @@ function renderProgress() {
       : card('Sets', `How much you trained ${per}`, charts.columns(series((b) => b.sets), { unit: 'sets', title: 'Sets' }))
       + card('Weight moved', `Weight × reps, ${per}, in ${u}`, charts.columns(series((b) => Math.round(planner.fromKg(b.moved, u))), { unit: u, title: 'Weight moved' }))
       + card('Posture score', `Average ${per}, out of 100`, charts.line(series((b) => (b.score == null ? null : Math.round(b.score))), { title: 'Posture score', lo: 0, hi: 100 }))
+      + (rs.some((r) => r.quad != null) ? card('Quads or hips?', `Squats and lunges filmed from the side. How much more your shin leans than your back, in degrees. ${QUAD_AT} or more means the quads lead.`, charts.line(series((b) => (b.quad == null ? null : Math.round(b.quad))), { unit: '°', title: 'Quad lean', lo: -40, hi: 40, goal: QUAD_AT })) : '')
       + card('Posture by body part', tp ? 'The arrow compares with the same length of time before.' : '', Object.keys(post).length ? postureBars(post, stats.posture(prev)) : charts.empty('Do a camera set to see this.'))
       + card('My most common mistakes', 'How many reps had each one. Work on the top one first.', charts.ranked(stats.mistakes(rs), 'No mistakes recorded for this choice.'))}
-    ${body.length ? card('Body weight', `In ${u}`, charts.line(body.map((b) => ({ ...nameDate(b.date, 'day'), value: inUnit(b.kg) })), { unit: u, title: 'Body weight', goal: isTarget?.type === 'weight' ? inUnit(isTarget.kg) : null })) : ''}
+    ${[['kg', 'Body weight', u, (b) => inUnit(b.kg)], ['ratio', 'Shoulders compared with waist', '', (b) => Math.round(100 * b.shoulders / b.waist) / 100], ['shoulders', 'Shoulders', 'cm', (b) => b.shoulders], ['arm', 'Upper arm', 'cm', (b) => b.arm], ['waist', 'Waist', 'cm', (b) => b.waist]].map(([k, title, unit, fn]) => {
+      const pts = body.filter((b) => (k === 'ratio' ? b.shoulders && b.waist : b[k]));
+      return pts.length ? card(title, k === 'ratio' ? 'Shoulders ÷ waist. Going up means a wider upper body and a smaller waist.' : unit === 'cm' ? 'In cm' : `In ${unit}`,
+        charts.line(pts.map((b) => ({ ...nameDate(b.date, 'day'), value: fn(b) })), { unit, title, digits: k === 'ratio' ? 2 : 1, goal: k === 'kg' && isTarget?.type === 'weight' ? inUnit(isTarget.kg) : null })) : '';
+    }).join('')}
     ${best.length && !f.name ? card('My best results', 'Tap one to see only that movement.', best.slice(0, 8).map((r) => `<button class="item wide" data-name="${esc(r.name)}"><span class="item-main"><span class="item-title">${esc(r.name)}</span><span class="item-sub">${result(r)} on ${esc(r.date)}</span></span>
       <span class="item-right">${r.max ? `<span class="item-title">${Math.round(planner.fromKg(r.max, u))} ${u}</span><span class="item-sub">est. one rep</span>` : ''}</span></button>`).join('')) : ''}
     ${rs.length ? card('All results', `${rs.length} in this period, newest first`, `<div class="hist">${rs.slice(0, 60).map((r) => `<div class="item"><div class="item-main"><div class="item-title">${esc(r.name)}</div>
@@ -1087,7 +1127,7 @@ function wire() {
     const fo = ev.target.closest('[data-focus]');
     if (fo) {
       const on = !fo.classList.contains('on');
-      if (on && document.querySelectorAll('#pf-focus .on').length >= 2) { toast('Two at most, so the rest still gets trained'); return; }
+      if (on && document.querySelectorAll('#pf-focus .on').length >= 3) { toast('Three at most, so the rest still gets trained'); return; }
       fo.classList.toggle('on', on); fo.setAttribute('aria-pressed', on);
       return;
     }

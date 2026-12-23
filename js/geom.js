@@ -79,18 +79,18 @@ export function avgVis(lms, idxs) {
   return n ? s / n : 0;
 }
 
-/* Exponential smoothing: damps the jitter in raw predictions so angles and
- * rep counts stay stable. alpha 0..1 — higher follows the camera more closely. */
+/* Smoothing: damps the jitter in the raw points. It works in milliseconds, not
+ * frames, so a slow phone is not smoothed so much that the judging falls behind. */
 export class Smoother {
-  constructor(alpha = 0.55) { this.alpha = alpha; this.prev = null; }
+  constructor(ms = 41) { this.ms = ms; this.prev = null; }
   reset() { this.prev = null; }
-  push(lms) {
+  push(lms, dt = 33) {
     if (!lms) return null;
     if (!this.prev || this.prev.length !== lms.length) {
       this.prev = lms.map((p) => ({ x: p.x, y: p.y, z: p.z ?? 0, visibility: p.visibility ?? 1 }));
       return this.prev;
     }
-    const a = this.alpha;
+    const a = 1 - Math.exp(-Math.max(1, dt) / this.ms);
     for (let i = 0; i < lms.length; i++) {
       const n = lms[i], o = this.prev[i];
       o.x += a * (n.x - o.x);

@@ -52,12 +52,15 @@
       <h3>Tell me your goal</h3>
       <label for="pf-goal">Main goal</label><select id="pf-goal"></select>
       <label for="pf-second">Second goal <span class="opt">(optional)</span></label><select id="pf-second"></select>
-      <p class="lab">Muscles to bring up <span class="opt">(up to 2, optional)</span></p>
+      <p class="lab">Muscles to bring up <span class="opt">(up to 3, optional)</span></p>
       <div class="chips wrap" id="pf-focus"></div>
+
+      <label for="pf-legs">Leg style</label><select id="pf-legs"></select>
 
       <label for="pf-type">My own target <span class="opt">(optional)</span></label>
       <select id="pf-type">
         <option value="">No special target</option>
+        <option value="improve">Get better at one exercise</option>
         <option value="lift">Lift a certain weight once</option>
         <option value="reps">Do a certain number of reps</option>
         <option value="hold">Hold for a certain time</option>
@@ -66,8 +69,8 @@
       <div id="pf-target" hidden>
         <div id="pf-ex-wrap"><label for="pf-ex">Exercise</label><input id="pf-ex" list="lift-names" autocomplete="off" placeholder="Deadlift"></div>
         <div class="grid2">
-          <div><label for="pf-value" id="pf-value-label">Target</label><input type="number" id="pf-value" inputmode="decimal" min="0" step="any"></div>
-          <div><label for="pf-by">By date <span class="opt">(optional)</span></label><input type="date" id="pf-by"></div>
+          <div id="pf-value-wrap"><label for="pf-value" id="pf-value-label">Target</label><input type="number" id="pf-value" inputmode="decimal" min="0" step="any"></div>
+          <div id="pf-by-wrap"><label for="pf-by">By date <span class="opt">(optional)</span></label><input type="date" id="pf-by"></div>
         </div>
       </div>
 
@@ -183,6 +186,7 @@
       <div class="card" id="result-video" hidden></div>
       <div class="card" id="result-load"></div>
       <div class="card" id="result-posture"></div>
+      <div class="card" id="result-quad" hidden></div>
       <div class="card" id="result-faults"></div>
       <div class="card" id="result-advice"></div>
       <div class="card" id="result-reps"></div>
@@ -258,8 +262,15 @@
     </div>
     <div id="dash"></div>
     <form class="card" id="body-form">
-      <label for="body-kg" style="margin-top:0">My body weight today <span class="opt" id="body-unit"></span></label>
-      <div class="row" style="margin:0"><input type="number" id="body-kg" inputmode="decimal" min="20" step="any" style="flex:1"><button class="btn" style="flex:0 0 90px">Save</button></div>
+      <h3>My body today</h3>
+      <p class="hint">Once a week is enough. Fill in what you like. When you build muscle and lose fat together, your weight may hardly change, so the tape tells you more.</p>
+      <div class="grid2">
+        <div><label for="body-kg">Weight <span class="opt" id="body-unit"></span></label><input type="number" id="body-kg" inputmode="decimal" min="20" step="any"></div>
+        <div><label for="body-shoulders">Around shoulders <span class="opt">cm</span></label><input type="number" id="body-shoulders" inputmode="decimal" min="50" max="250" step="any"></div>
+        <div><label for="body-waist">Waist <span class="opt">cm</span></label><input type="number" id="body-waist" inputmode="decimal" min="40" max="250" step="any"></div>
+        <div><label for="body-arm">Upper arm <span class="opt">cm</span></label><input type="number" id="body-arm" inputmode="decimal" min="15" max="80" step="any"></div>
+      </div>
+      <button class="btn primary" style="width:100%;margin-top:14px">Save</button>
     </form>
   </section>
 
@@ -307,7 +318,7 @@
 
     <div class="card">
       <h3>The science behind this app</h3>
-      <p class="hint">Only research from the last five years, and how sure we can be.</p>
+      <p class="hint">The latest research we found for each rule, and how sure we can be.</p>
       <div id="science"></div>
     </div>
 

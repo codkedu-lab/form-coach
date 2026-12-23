@@ -14,13 +14,15 @@ export const GOALS = {
     why: 'Heavy weights and few reps on the big lifts, because heavy loads build the most strength.' },
   muscle: { label: 'Build muscle', main: [3, 6, 10, 2, 120], acc: [3, 8, 12, 1, 90], iso: [3, 10, 15, 1, 75], cardio: 0, extra: [],
     why: 'More total sets, taken close to your limit.' },
+  recomp: { label: 'Build muscle and lose fat together', main: [3, 5, 8, 2, 150], acc: [3, 8, 12, 1, 90], iso: [3, 10, 15, 1, 60], cardio: 10, extra: [],
+    why: 'Enough hard sets to grow, with a little cardio. For this one, food decides as much as training: plenty of protein, and only a small calorie cut or none.' },
   fatloss: { label: 'Lose fat', main: [3, 6, 8, 2, 120], acc: [3, 8, 12, 2, 75], iso: [2, 12, 15, 1, 60], cardio: 20, extra: [],
     why: 'Challenging weights so you keep muscle, plus cardio. Fat loss itself comes mostly from what you eat.' },
   power: { label: 'Power and Olympic lifts', main: [3, 3, 5, 2, 180], acc: [3, 6, 8, 2, 120], iso: [2, 10, 12, 2, 60], cardio: 0, extra: ['oly!'],
     why: 'A fast, explosive lift first while you are fresh, then strength.' },
   strongman: { label: 'Strongman and carries', main: [3, 4, 6, 2, 180], acc: [3, 6, 10, 2, 120], iso: [2, 10, 15, 1, 60], cardio: 0, extra: ['odd', 'carry'],
     why: 'Sandbags, logs and loaded carries on top of the big lifts.' },
-  endurance: { label: 'Muscle endurance', main: [3, 12, 15, 2, 75], acc: [3, 15, 20, 2, 60], iso: [2, 15, 20, 1, 45], cardio: 20, extra: [],
+  endurance: { label: 'Muscle endurance', main: [3, 12, 15, 2, 75], acc: [3, 15, 20, 1, 60], iso: [2, 15, 25, 1, 45], cardio: 20, extra: [],
     why: 'Lighter weights, many reps and short rests, plus cardio.' },
   core: { label: 'Core and posture', main: [3, 6, 10, 3, 120], acc: [3, 10, 12, 3, 75], iso: [2, 12, 15, 2, 60], cardio: 0, extra: ['core2', 'rear'],
     why: 'Extra planks, side planks and upper-back work every day, with easier big lifts done carefully.' },
@@ -29,7 +31,12 @@ export const GOALS = {
 };
 export const FOCUS = { Chest: 'press2', Back: 'row', Shoulders: 'side', Arms: 'bi', Quads: 'single', Hamstrings: 'hinge2', Glutes: 'hip', Core: 'core2' };
 
-export const DEFAULT_PROFILE = { goal: 'strength', second: 'fatloss', focus: [], target: null, days: 4, minutes: 60, equip: 'gym', avoid: [] };
+export const DEFAULT_PROFILE = { goal: 'strength', second: 'fatloss', focus: [], legs: 'balanced', target: null, days: 4, minutes: 60, equip: 'gym', avoid: [] };
+/* The program this app starts with: its owner's own goal. Strong all round,
+ * better pull-ups, more shoulders, lats and arms, and quad-focused leg work. */
+export const MY_PROFILE = { ...DEFAULT_PROFILE, goal: 'strength', second: 'recomp', focus: ['Back', 'Shoulders', 'Arms'], legs: 'quads',
+  target: { type: 'improve', name: 'Pull-Up', by: null } };
+export const LEGS = { balanced: 'Balanced', quads: 'More front of thigh (quads)', glutes: 'More glutes and hamstrings' };
 export const AVOID = { back: 'Lower back', knees: 'Knees', shoulders: 'Shoulders' };
 
 /* Two goals become one set of numbers: the first decides how you lift, the
@@ -37,7 +44,8 @@ export const AVOID = { back: 'Lower back', knees: 'Knees', shoulders: 'Shoulders
 export function scheme(profile) {
   const a = GOALS[profile.goal], b = GOALS[profile.second];
   if (!b || b === a) return { ...a, labels: a.label };
-  const acc = [...a.acc];
+  // A muscle-building second goal also shapes the smaller lifts, not only the last ones.
+  const acc = [...(['muscle', 'recomp'].includes(profile.second) ? b.acc : a.acc)];
   if (b.cardio) acc[4] = Math.min(acc[4], 80);   // shorter rests make room for the cardio
   return { ...a, acc, iso: b.iso, cardio: Math.max(a.cardio, Math.round(b.cardio * 0.6)), extra: [...new Set([...a.extra, ...b.extra])],
     labels: `${a.label} + ${b.label.toLowerCase()}`, why: `${a.why} ${b.why}` };
@@ -67,7 +75,26 @@ const SLOTS = {
   core: { kind: 'core', hits: { Core: 1 }, gym: ['Front Plank', 'Side Plank Hold on Forearm', 'RKC Plank'], db: ['Front Plank', 'Side Plank Hold on Forearm', 'RKC Plank'] },
 };
 
-/* '!' marks the heavy lift of the day. */
+/* Leg work leaning one way. Trap bar deadlifts load the knees more than a straight
+ * bar does, and leg curls keep the hamstrings strong without adding glute work. */
+const LEG_STYLE = {
+  quads: {
+    gym: { hinge: ['Trap Bar Deadlift', 'Deadlift', 'Leg Press'], squat: ['Back Squat', 'Front Squat', 'Leg Press', 'Box Squat'], hinge2: ['Machine Leg Curl', 'Hamstring Curl in Rings', 'Romanian Deadlift'],
+      single: ['Dumbbell Split Squat', 'Leg Extension', 'Spanish Squat', 'Terminal Knee Extension'], hip: ['Leg Extension', 'Spanish Squat', 'Leg Press'] },
+    db: { hinge2: ['Dumbbell Hamstring Curl', 'Dumbbell Romanian Deadlift'], hip: ['Spanish Squat', 'Dumbbell Split Squat'] },
+  },
+  glutes: {
+    gym: { single: ['Weighted Single Leg Step-Up', 'Dumbbell Bulgarian Split Squat', 'Barbell Bulgarian Split Squat', 'Terminal Knee Extension'] }, db: {},
+  },
+};
+/* What an exercise really trains, where it differs from the rest of its slot. */
+const HITS = {
+  'Trap Bar Deadlift': { Quads: 0.75, Hamstrings: 0.5, Glutes: 0.75 }, 'Leg Press': { Quads: 1, Glutes: 0.5 },
+  'Machine Leg Curl': { Hamstrings: 1 }, 'Hamstring Curl in Rings': { Hamstrings: 1 }, 'Dumbbell Hamstring Curl': { Hamstrings: 1 },
+  'Leg Extension': { Quads: 1 }, 'Spanish Squat': { Quads: 1 }, 'Terminal Knee Extension': { Quads: 1 },
+};
+
+/* '!' marks the heavy lift of the day, '+' work that is never cut for time. */
 const WEEKS = {
   2: [['Full body A', 'squat! press! row hinge2 side core'], ['Full body B', 'hinge! ohp! pull single press2 core']],
   3: [['Full body A', 'squat! press! row rear bi core'], ['Full body B', 'hinge! ohp! pull single tri core'], ['Full body C', 'press2 squat pull row hip side core']],
@@ -79,9 +106,21 @@ const WEEKS = {
     ['Push 2', 'ohp! press2 press side tri'], ['Pull 2', 'pull row rear bi core'], ['Legs 2', 'hinge! squat hip core']],
 };
 
+/* For people who want most of the work above the waist: legs still get trained
+ * hard twice a week, everything else goes to back, shoulders and arms. */
+const UPPER_WEEKS = {
+  3: [['Upper: heavy', 'pull! press! row side bi tri'], ['Legs and shoulders', 'squat! ohp! hinge2 single side core'], ['Trap bar, back and arms', 'hinge! pull press2 rear bi tri']],
+  4: [['Pull-ups and press', 'pull! press! row side bi tri'], ['Squat', 'squat! hinge2 single side core'],
+    ['Shoulders, lats and arms', 'ohp! pull press2+ side bi tri'], ['Deadlift and back', 'hinge! squat row rear bi core']],
+  5: [['Pull-ups and press', 'pull! press! row side bi tri'], ['Squat', 'squat! hinge2 single core'], ['Shoulders and arms', 'ohp! press2+ side rear bi tri'],
+    ['Deadlift', 'hinge! squat hinge2 core'], ['Lats, shoulders and arms', 'pull row press2 side bi tri']],
+};
+const UPPER = ['Chest', 'Back', 'Shoulders', 'Arms'];
+const wantsUpper = (p) => (p.focus || []).length >= 2 && p.focus.every((m) => UPPER.includes(m)) && !!UPPER_WEEKS[p.days];
+
 const RISKY = {
   back: ['Deadlift', 'Sumo Deadlift', 'Trap Bar Deadlift', 'Romanian Deadlift', 'Dumbbell Romanian Deadlift', 'Pendlay Row', 'Kettlebell Gorilla Row', 'Zercher Squat', 'Back Squat', 'Push Press', 'Dual Dumbbell Bent-Over Row', 'Power Clean', 'Hang Power Clean', 'Hang Snatch', 'Sandbag Over Shoulder', 'Sandbag Clean', 'Log Clean and Press', "Devil's Press", 'Dumbbell Power Clean and Push Press', 'Dumbbell Hang Squat Clean Thruster', 'Dumbbell Bent Over Reverse Fly', 'Dumbbell Z Press'],
-  knees: ['Dumbbell Squat Jump', 'Wall Ball Shots', 'Dumbbell Hang Squat Clean Thruster', 'Back Squat', 'Front Squat', 'Zercher Squat', 'Goblet Squat', 'Dual Dumbbell Front Squat', 'Dumbbell Bulgarian Split Squat', 'Barbell Bulgarian Split Squat', 'Weighted Single Leg Step-Up', 'Dumbbell Split Squat'],
+  knees: ['Leg Extension', 'Spanish Squat', 'Dumbbell Squat Jump', 'Wall Ball Shots', 'Dumbbell Hang Squat Clean Thruster', 'Back Squat', 'Front Squat', 'Zercher Squat', 'Goblet Squat', 'Dual Dumbbell Front Squat', 'Dumbbell Bulgarian Split Squat', 'Barbell Bulgarian Split Squat', 'Weighted Single Leg Step-Up', 'Dumbbell Split Squat'],
   shoulders: ['Hang Snatch', 'Log Clean and Press', "Devil's Press", 'Dumbbell Power Clean and Push Press', 'Dumbbell Push Press', 'Dumbbell Hang Squat Clean Thruster', 'Shoulder Press', 'Push Press', 'Dual Dumbbell Shoulder Press', 'Dumbbell Z Press', 'Barbell Bench Press', 'Barbell Incline Bench Press', 'Weighted Pull-Up', 'Dumbbell Pullover', 'Dumbbell Flat Bench Press'],
 };
 
@@ -89,10 +128,12 @@ const RISKY = {
  * the slot is dropped: better a shorter session than a wrong exercise. */
 export function options(slot, profile) {
   const bad = new Set(profile.avoid.flatMap((a) => RISKY[a] || []));
-  return SLOTS[slot][profile.equip].filter((n) => !bad.has(n));
+  const pool = LEG_STYLE[profile.legs]?.[profile.equip][slot] || SLOTS[slot][profile.equip];
+  return pool.filter((n) => !bad.has(n));
 }
 
-const secondsFor = (it) => 90 + it.sets * (it.rest + 40);
+// Two small exercises done back to back share their rest.
+const secondsFor = (it) => 90 + it.sets * ((it.pair ? it.rest / 2 : it.rest) + 40);
 
 /* Which slot does an exercise belong to? */
 const BY_PATTERN = { squat: 'squat', hinge: 'hinge2', deadlift: 'hinge', hipthrust: 'hip', lunge: 'single', hpush: 'press', vpush: 'ohp', hpull: 'row', vpull: 'pull',
@@ -101,7 +142,10 @@ export function slotOf(entry) {
   const own = Object.keys(SLOTS).find((k) => SLOTS[k].gym.includes(entry.name) || SLOTS[k].db.includes(entry.name));
   return own || BY_PATTERN[entry.patternId] || 'single';
 }
-export const isLiftTarget = (t) => !!t && ['lift', 'reps', 'hold'].includes(t.type);
+export const isLiftTarget = (t) => !!t && ['lift', 'reps', 'hold', 'improve'].includes(t.type);
+/* A pull-up target is trained with added weight on the hard day. */
+const HEAVY = { 'Pull-Up': 'Weighted Pull-Up' };
+const FAMILY = { 'Pull-Up': ['Pull-Up', 'Weighted Pull-Up'] };
 
 /* Build the whole week. `block` counts four-week blocks: the big lifts stay the
  * same so progress can be measured, the smaller ones rotate.
@@ -114,7 +158,8 @@ export function buildWeek(profile, block = 0, swaps = {}) {
   const tEntry = isLiftTarget(profile.target) ? BY_NAME[profile.target.name.toLowerCase()] : null;
   const tSlot = tEntry ? slotOf(tEntry) : null;
 
-  const days = WEEKS[profile.days].map(([title, spec]) => ({ title, slots: spec.split(' ').map((x) => ({ slot: x.replace('!', ''), heavy: x.endsWith('!') })) }));
+  const upper = wantsUpper(profile);
+  const days = (upper ? UPPER_WEEKS : WEEKS)[profile.days].map(([title, spec]) => ({ title, slots: spec.split(' ').map((x) => ({ slot: x.replace(/[!+]/, ''), heavy: x.endsWith('!'), special: x.endsWith('+') })) }));
   const has = (d, slot) => d.slots.some((x) => x.slot === slot);
 
   // Special work for the goal: explosive lifts go first, the rest after the main lifts.
@@ -127,7 +172,7 @@ export function buildWeek(profile, block = 0, swaps = {}) {
     });
   }
   // Muscles to bring up: two more places in the week.
-  for (const m of profile.focus || []) {
+  if (!upper) for (const m of profile.focus || []) {
     const slot = FOCUS[m]; let left = 2;
     const free = [...days].sort((a, b) => a.slots.length - b.slots.length);
     for (const d of free) if (left && !has(d, slot)) { d.slots.splice(2, 0, { slot, special: true }); left--; }
@@ -138,7 +183,9 @@ export function buildWeek(profile, block = 0, swaps = {}) {
     const n = days.length;
     let first = days.findIndex((d) => d.slots.some((x) => x.slot === tSlot && x.heavy));
     if (first < 0) first = Math.max(0, days.findIndex((d) => has(d, tSlot)));
-    const second = (first + Math.max(1, Math.floor(n / 2))) % n;
+    // The lighter day: a day that already has this kind of work, if there is one.
+    const others = days.map((d, i) => i).filter((i) => i !== first);
+    const second = others.sort((a, b) => (has(days[b], tSlot) - has(days[a], tSlot)) || Math.abs(Math.abs(a - first) - n / 2) - Math.abs(Math.abs(b - first) - n / 2))[0];
     for (const [i, role] of [[first, 'hard'], [second, 'easy']]) {
       const rest = days[i].slots.filter((x) => x.slot !== tSlot);
       const at = role === 'hard' ? 0 : rest.filter((x) => x.heavy).length;   // the easy day comes after that day's big lift
@@ -152,26 +199,36 @@ export function buildWeek(profile, block = 0, swaps = {}) {
     let items = [];
     for (const { slot, heavy, special, more, target } of d.slots) {
       const S = SLOTS[slot];
-      const pool = options(slot, profile).filter((n) => !items.some((it) => it.name === n) && !(tEntry && !target && n === tEntry.name));
+      const pool = options(slot, profile).filter((n) => !items.some((it) => it.name === n) && !(tEntry && !target && (FAMILY[tEntry.name] || [tEntry.name]).includes(n)));
       if (!target && !pool.length) continue;
       const nth = used[slot] || 0; used[slot] = nth + 1;
       const key = `${day}-${slot}`;
-      const name = target ? tEntry.name : pool.includes(swaps[key]) ? swaps[key] : heavy ? pool[0] : pool[(nth + block) % pool.length];
+      const name = target ? (target === 'hard' && ['improve', 'reps'].includes(profile.target.type) && profile.equip === 'gym' && HEAVY[tEntry.name]) || tEntry.name : pool.includes(swaps[key]) ? swaps[key] : heavy ? pool[0] : pool[(nth + block) % pool.length];
       let kind = heavy || target === 'hard' ? 'main' : S.kind === 'main' || target ? 'acc' : S.kind;
-      const entry = BY_NAME[name.toLowerCase()];
+      const entry = BY_NAME[name.toLowerCase()], hits = HITS[name] || S.hits;
       const timed = entry.pattern?.type === 'hold';
       if (timed) kind = 'core';
       let [sets, lo, hi, rir, rest] = timed ? [3, 30, 60, 0, 60] : kind === 'core' ? [3, 10, 15, 2, 60] : kind === 'power' ? [4, 2, 3, 3, 150] : g[kind];
       let noLoad = false;
-      if (target && profile.target.type === 'reps') {   // more reps with the same weight
+      const weighted = name !== tEntry?.name;
+      if (target && (profile.target.type === 'improve' || (weighted && target === 'hard'))) {
+        // Strength on one day, clean repetitions on the other.
+        [sets, lo, hi, rir, rest] = target === 'hard' ? [4, 3, 5, 2, 180] : [4, 5, 12, 2, 120];
+        noLoad = target === 'easy' && isBodyweight(entry);
+      } else if (target && profile.target.type === 'reps') {   // more reps with the same weight
         const goal = profile.target.reps; noLoad = true;
         [sets, lo, hi, rir, rest] = target === 'hard' ? [4, Math.max(1, Math.round(goal * 0.5)), goal, 1, 150] : [3, Math.max(1, Math.round(goal * 0.4)), Math.max(2, Math.round(goal * 0.7)), 3, 90];
       }
       if (target && profile.target.type === 'lift') [sets, lo, hi, rir, rest] = target === 'hard' ? [4, 3, 5, 2, 180] : [3, 5, 8, 3, 120];
       if (target && profile.target.type === 'hold') [lo, hi] = [Math.round(profile.target.seconds * 0.5), profile.target.seconds];
       if (more) sets += 1;
-      items.push({ key, slot, name, id: entry.id, kind, sets, lo, hi, rir, rest, noLoad, target: target || null, keep: !!(special || target),
-        unit: timed ? 's' : 'reps', hits: S.hits });
+      items.push({ key, slot, name, id: entry.id, kind, sets, lo, hi, rir, rest, noLoad, target: target || null, keep: !!(special || target), hot: upper && Object.keys(hits).some((m) => profile.focus.includes(m) && hits[m] === 1),
+        unit: timed ? 's' : 'reps', hits });
+    }
+    // Pair neighbouring small lifts for different muscles, so more fits in the hour.
+    for (let i = 0; i + 1 < items.length; i++) {
+      const [x, y] = [items[i], items[i + 1]];
+      if (x.kind === 'iso' && y.kind === 'iso' && !x.pair && x.slot !== y.slot && x.sets === y.sets) { x.pair = y.name; y.pair = x.name; }
     }
     // Fit the time you have: drop the smallest work first, never the main lift,
     // your target, or the special work your goal needs.
@@ -179,11 +236,13 @@ export function buildWeek(profile, block = 0, swaps = {}) {
     const total = () => 6 * 60 + cardio * 60 + items.reduce((s, it) => s + secondsFor(it), 0);
     const limit = (profile.minutes + 3) * 60;
     while (total() > limit && items.length > 2) {
-      const free = items.filter((it) => !it.keep && it.kind !== 'main');
+      const free = items.filter((it) => !it.keep && !it.hot && it.kind !== 'main').length ? items.filter((it) => !it.keep && !it.hot && it.kind !== 'main')
+        : items.filter((it) => !it.keep && it.kind !== 'main');
       const pick = ['iso', 'core', 'acc'].map((k) => free.filter((it) => it.kind === k).pop()).find(Boolean)
         || items.filter((it) => !it.target).pop();
       if (!pick) break;
       items = items.filter((it) => it !== pick);
+      for (const it of items) if (it.pair === pick.name) it.pair = null;
     }
     if (total() > limit) cardio = Math.max(0, cardio - Math.ceil((total() - limit) / 60));
     while (total() > limit) { const it = items.filter((x) => x.sets > 2).sort((a, b) => b.sets * b.rest - a.sets * a.rest)[0]; if (!it) break; it.sets--; }
@@ -326,6 +385,7 @@ export function suggestHold(db, entry, target) {
 
 export function newPlan(profile, today) {
   const p = { ...DEFAULT_PROFILE, ...profile };
+  p.focus ||= [];
   if (!GOALS[p.goal]) { p.goal = 'strength'; p.second = 'fatloss'; }   // plans from older versions
   return { profile: p, startedOn: today, next: 0, swaps: {}, today: null };
 }
@@ -404,11 +464,12 @@ export function targetFor(plan, today, entry) {
 /* Every measurement that counts toward the target, oldest first. */
 export function targetPoints(db, t) {
   if (!t) return [];
-  if (t.type === 'weight') return (db.body || []).map((b) => ({ date: b.date, v: b.kg }));
+  if (t.type === 'weight') return (db.body || []).filter((b) => b.kg).map((b) => ({ date: b.date, v: b.kg }));
   if (t.type === 'cardio') return [];
   const entry = BY_NAME[t.name.toLowerCase()];
+  const byReps = t.type === 'reps' || (t.type === 'improve' && isBodyweight(entry));
   return historyFor(db, entry).map((d) => {
-    const v = d.sets.map((s) => (t.type === 'hold' ? s.sec || 0 : t.type === 'reps' ? s.reps || 0 : oneRepMax(s.kg, s.reps, s.rir ?? 0, entry)));
+    const v = d.sets.map((s) => (t.type === 'hold' ? s.sec || 0 : byReps ? s.reps || 0 : oneRepMax(s.kg, s.reps, s.rir ?? 0, entry)));
     return { date: d.date, v: Math.max(0, ...v) };
   }).filter((p) => p.v > 0).reverse();
 }
@@ -418,6 +479,11 @@ export function targetPoints(db, t) {
 export function targetStatus(db, t, today) {
   const goal = { lift: t.kg, reps: t.reps, hold: t.seconds, weight: t.kg }[t.type];
   const pts = targetPoints(db, t);
+  if (t.type === 'improve') {
+    if (!pts.length) return { goal: null, now: null, start: null, share: 0, points: pts, text: 'Do one set as far as you can with clean form. That becomes your starting point.' };
+    const start = t.start ?? pts[0].v, now = Math.max(...pts.slice(-4).map((p) => p.v));
+    return { goal: null, now, start, share: 1, points: pts, text: now > start ? `Up from ${Math.round(start * 10) / 10} when you started. Keep going.` : 'This is your starting point. Trained twice a week: once heavy, once for clean reps.' };
+  }
   if (!pts.length) return { goal, now: null, start: null, share: 0, points: pts, text: 'No result yet. Record one and I will track it from there.' };
   const start = t.start ?? pts[0].v;
   const now = t.type === 'weight' ? pts[pts.length - 1].v : Math.max(...pts.slice(-4).map((p) => p.v));
@@ -453,4 +519,12 @@ export function targetWarning(db, t, today) {
   if (t.type === 'weight' && goal < now && (now - goal) / now / weeks > 0.01) return `That is more than 1% of your body weight a week. A slower date, about ${Math.ceil((now - goal) / now / 0.0075)} weeks, is safer.`;
   if (t.type === 'lift' && goal > now && (goal - now) / now / weeks > 0.015) return 'That is a very fast increase for this lift. Treat the date as a hope, not a plan.';
   return '';
+}
+
+/* Best added weight on the heavy version (pull-ups with a belt), if there is one. */
+export function heavyBest(db, name) {
+  const h = HEAVY[name] && BY_NAME[HEAVY[name].toLowerCase()];
+  if (!h) return null;
+  const sets = historyFor(db, h).flatMap((d) => d.sets).filter((x) => x.kg > 0 && x.reps > 0);
+  return sets.length ? sets.sort((a, b) => b.kg - a.kg || b.reps - a.reps)[0] : null;
 }

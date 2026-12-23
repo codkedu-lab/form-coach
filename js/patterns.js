@@ -90,7 +90,7 @@ export const PATTERNS = {
         fix: 'Your heels are lifting, so the weight is tipping onto your toes. Usually tight ankles. Try shoes with a raised heel, or sit back a little more.',
         views: ['side'],
         active: (m) => m.hipKneeGap != null && m.repRef && m.hipKneeGap < m.repRef * 0.55,
-        test: (m) => Math.max(m.heelLiftL ?? 0, m.heelLiftR ?? 0) > 0.14 },
+        test: (m) => m.heelRise > 0.15 },
       { id: 'asym', when: 'frame', severity: 'fault', penalty: 16,
         cue: 'Your hips are tipping to one side',
         fix: 'One hip is dropping lower than the other, so one leg is probably taking more of the load. Add some single-leg work to even it out.',

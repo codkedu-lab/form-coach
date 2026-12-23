@@ -5,39 +5,18 @@ order. It takes about five minutes, and you only ever do it once.
 
 ---
 
-## Before you start
+## Part 1 — Switch the website on (once)
 
-The repository must be **Public**. GitHub only gives free websites to public
-repositories. Public means people could see the app's code. They can **not** see
-your workouts, weights or video: those stay on your phone.
+1. Open **https://github.com/codkedu-lab/form-coach/settings/pages** and sign in.
+2. Under **Branch**, tap **None** and choose **main**. Leave **/ (root)** as it is.
+3. Tap **Save**. Wait about two minutes.
 
-## Part 1 — Switch the website on (do this once, on a computer or phone)
+Your app's address is:
 
-Your code is sitting in a GitHub repository. GitHub can publish it as a real
-website for free. You just have to flick the switch.
+**https://codkedu-lab.github.io/form-coach/**
 
-1. Open your repository page on **github.com**.
-2. Near the top of the page, click **Settings** (it has a small cog icon).
-3. Down the **left-hand side**, scroll until you see **Pages**. Click it.
-4. You will see a box labelled **Source** with a dropdown. Choose
-   **Deploy from a branch**.
-5. Just below, another dropdown says **Branch**. Choose **main**.
-   Leave the folder next to it as **/ (root)**.
-6. Click **Save**.
-7. Wait about **two minutes**. Refresh the page. A green box appears at the top
-   saying *"Your site is live at …"* with a web address.
-
-**Copy that web address.** It looks like:
-
-```
-https://YOUR-USERNAME.github.io/REPO-NAME/
-```
-
-That address is your app. It will keep working forever and costs nothing.
-
-> If the green box does not appear after five minutes, click the **Actions**
-> tab at the top of the repository. A tick means it published; a red cross
-> means something failed — tell me and I will fix it.
+People can see the app's code, because the repository is public. They can **not**
+see your workouts, weights or videos: those stay on your phone.
 
 ---
 
@@ -47,7 +26,7 @@ That address is your app. It will keep working forever and costs nothing.
 to the home screen — that is an Apple rule, not a problem with this app.
 
 1. Open **Safari**.
-2. Type in your web address from Part 1 and go.
+2. Go to **https://codkedu-lab.github.io/form-coach/**
 3. Tap the **Share button** at the bottom of the screen — the square with an
    arrow pointing up out of it.
 4. Scroll down the list and tap **Add to Home Screen**.
@@ -61,7 +40,7 @@ icon** — opened that way it runs full screen and remembers your workouts.
 ## Part 2 — Put it on your Android phone
 
 1. Open **Chrome**.
-2. Type in your web address from Part 1 and go.
+2. Go to **https://codkedu-lab.github.io/form-coach/**
 3. Tap the **⋮** menu at the top right.
 4. Tap **Add to Home screen** (on some phones it says **Install app**).
 5. Tap **Install**.

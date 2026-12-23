@@ -250,6 +250,10 @@ export class Metrics {
     m.heelLiftL = (HE.L && T.L) ? (T.L.y - HE.L.y) / torsoLen : null;
     m.heelLiftR = (HE.R && T.R) ? (T.R.y - HE.R.y) / torsoLen : null;
 
+    // Judge the heel against its own lowest point, so lifting shoes or small plates
+    // under the heels are not mistaken for the heel coming up.
+    m.heelRise = Math.max(this.track('heelL', m.heelLiftL, t, 7000) && m.heelLiftL - Math.min(...this.wobbles.heelL.buf.map((x) => x[1])), this.track('heelR', m.heelLiftR, t, 7000) && m.heelLiftR - Math.min(...this.wobbles.heelR.buf.map((x) => x[1])));
+
     // --- the bar / hands ---
     const hand = sideOn ? W[this.armSide] : wristMid;
     m.barX = hand ? hand.x : null;

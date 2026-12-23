@@ -11,16 +11,16 @@ function niceTop(v) {
   const p = 10 ** Math.floor(Math.log10(Math.max(v, 1)));
   return [1, 2, 4, 5, 10].map((k) => k * p).find((x) => x >= v);
 }
-function frame(lo, hi, label) {
+function frame(lo, hi, label, d = 1) {
   const y = (v) => P.t + (H - P.t - P.b) * (1 - (v - lo) / (hi - lo));
   let s = `<svg viewBox="0 0 ${W} ${H}" class="chart" role="group" aria-label="${esc(label)}">`;
-  for (const v of [lo, (lo + hi) / 2, hi]) s += `<line x1="${P.l}" x2="${W - P.r}" y1="${y(v)}" y2="${y(v)}" class="grid"/><text x="${P.l - 6}" y="${y(v) + 3}" class="axis" text-anchor="end">${compact(v)}</text>`;
+  for (const v of [lo, (lo + hi) / 2, hi]) s += `<line x1="${P.l}" x2="${W - P.r}" y1="${y(v)}" y2="${y(v)}" class="grid"/><text x="${P.l - 6}" y="${y(v) + 3}" class="axis" text-anchor="end">${d > 1 ? v.toFixed(d) : compact(v)}</text>`;
   return { s, y };
 }
-const table = (rows, unit) => `<details class="nums"><summary>See the numbers</summary><table>${rows.map((r) =>
-  `<tr><td>${esc(r.label)}</td><td>${r.value == null ? '–' : esc(r.value.toLocaleString('en', { maximumFractionDigits: 1 }))} ${r.value == null ? '' : esc(unit)}</td></tr>`).join('')}</table></details>`;
+const table = (rows, unit, d = 1) => `<details class="nums"><summary>See the numbers</summary><table>${rows.map((r) =>
+  `<tr><td>${esc(r.label)}</td><td>${r.value == null ? '–' : esc(r.value.toLocaleString('en', { maximumFractionDigits: d }))} ${r.value == null ? '' : esc(unit)}</td></tr>`).join('')}</table></details>`;
 const xLabel = (rows, i) => { const every = Math.ceil(rows.length / 6); return (rows.length - 1 - i) % every === 0; };
-const hit = (x, w, r, unit) => `<rect x="${x}" y="0" width="${w}" height="${H}" class="hit" tabindex="0" role="img" aria-label="${esc(r.label)}: ${esc(r.value)} ${esc(unit)}" data-v="${esc(r.value.toLocaleString('en', { maximumFractionDigits: 1 }))} ${esc(unit)}" data-l="${esc(r.label)}"/>`;
+const hit = (x, w, r, unit, d = 1) => `<rect x="${x}" y="0" width="${w}" height="${H}" class="hit" tabindex="0" role="img" aria-label="${esc(r.label)}: ${esc(r.value)} ${esc(unit)}" data-v="${esc(r.value.toLocaleString('en', { maximumFractionDigits: d }))} ${esc(unit)}" data-l="${esc(r.label)}"/>`;
 
 /* rows: [{ label, short, value }] */
 export function columns(rows, { unit = '', title = '' } = {}) {
@@ -39,25 +39,25 @@ export function columns(rows, { unit = '', title = '' } = {}) {
 }
 
 /* A line over time. Stretches without data are skipped, never drawn as zero. */
-export function line(rows, { unit = '', title = '', lo = null, hi = null, goal = null } = {}) {
+export function line(rows, { unit = '', title = '', lo = null, hi = null, goal = null, digits = 1 } = {}) {
   const pts = rows.map((r, i) => ({ ...r, i })).filter((r) => r.value != null);
   if (!pts.length) return empty('Nothing recorded for this choice yet.');
-  if (pts.length === 1) return `<p class="big">${esc(pts[0].value.toLocaleString('en', { maximumFractionDigits: 1 }))} ${esc(unit)}</p>${empty('One more result and a line appears here.')}`;
-  const vals = [...pts.map((p) => p.value), ...(goal ? [goal] : [])];
+  if (pts.length === 1) return `<p class="big">${esc(pts[0].value.toLocaleString('en', { maximumFractionDigits: digits }))} ${esc(unit)}</p>${empty('One more result and a line appears here.')}`;
+  const vals = [...pts.map((p) => p.value), ...(goal != null ? [goal] : [])];
   if (lo == null) {
-    const a = Math.min(...vals), b = Math.max(...vals), pad = Math.max((b - a) * 0.15, b * 0.02, 1);
-    const st = niceTop((b - a + 2 * pad) / 2) || 1; lo = Math.max(0, Math.floor((a - pad) / st) * st); hi = lo + 2 * st; while (hi < b) hi += 2 * st;
+    const a = Math.min(...vals), b = Math.max(...vals), pad = Math.max((b - a) * 0.15, b * 0.02, digits > 1 ? 0.02 : 1);
+    const st = digits > 1 ? niceTop((b - a + 2 * pad) * 50) / 100 : niceTop((b - a + 2 * pad) / 2) || 1; lo = Math.max(0, Math.floor((a - pad) / st) * st); hi = lo + 2 * st; while (hi < b) hi += 2 * st;
   }
-  const { s: head, y } = frame(lo, hi, title);
+  const { s: head, y } = frame(lo, hi, title, digits);
   const step = (W - P.l - P.r) / rows.length, x = (i) => P.l + (i + 0.5) * step;
   let s = head;
-  if (goal) s += `<line x1="${P.l}" x2="${W - P.r}" y1="${y(goal)}" y2="${y(goal)}" class="goal"/><text x="${P.l + 4}" y="${y(goal) - 5}" class="axis">Target ${compact(goal)}</text>`;
+  if (goal != null) s += `<line x1="${P.l}" x2="${W - P.r}" y1="${y(goal)}" y2="${y(goal)}" class="goal"/><text x="${P.l + 4}" y="${y(goal) - 5}" class="axis">Target ${compact(goal)}</text>`;
   s += `<path class="line" d="${pts.map((p, k) => `${k ? 'L' : 'M'}${x(p.i).toFixed(1)} ${y(Math.max(lo, p.value)).toFixed(1)}`).join('')}"/>`;
   rows.forEach((r, i) => { if (xLabel(rows, i)) s += `<text x="${x(i)}" y="${H - 7}" class="axis" text-anchor="middle">${esc(r.short)}</text>`; });
-  for (const p of pts) s += `<g class="pt"><circle class="dot" cx="${x(p.i)}" cy="${y(Math.max(lo, p.value))}" r="${pts.length > 40 ? 2 : 4}"/>${hit(x(p.i) - Math.max(step, 24) / 2, Math.max(step, 24), p, unit)}</g>`;
+  for (const p of pts) s += `<g class="pt"><circle class="dot" cx="${x(p.i)}" cy="${y(Math.max(lo, p.value))}" r="${pts.length > 40 ? 2 : 4}"/>${hit(x(p.i) - Math.max(step, 24) / 2, Math.max(step, 24), p, unit, digits)}</g>`;
   const last = pts[pts.length - 1];
-  s += `<text x="${Math.min(x(last.i), W - P.r - 12)}" y="${y(Math.max(lo, last.value)) - 9}" class="endlabel" text-anchor="middle">${compact(last.value)}</text>`;
-  return `${s}</svg>${table(rows, unit)}`;
+  s += `<text x="${Math.min(x(last.i), W - P.r - 12)}" y="${y(Math.max(lo, last.value)) - 9}" class="endlabel" text-anchor="middle">${digits > 1 ? last.value.toFixed(digits) : compact(last.value)}</text>`;
+  return `${s}</svg>${table(rows, unit, digits)}`;
 }
 
 /* One square per day; brighter = more sets. */

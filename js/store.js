@@ -22,7 +22,7 @@ const DEFAULTS = {
   sessions: [],  // camera-coached sets
   lifts: [],     // hand-logged weight training
   cardio: [],    // { date, minutes }
-  body: [],      // { date, kg }
+  body: [],      // { date, kg, waist, shoulders, arm }  lengths in cm
   plan: null,    // your program, see planner.js
 };
 
@@ -93,10 +93,11 @@ export function cardioThisWeek() {
   return load().cardio.filter((c) => weekStart(c.date) === ws).reduce((a, c) => a + c.minutes, 0);
 }
 
-export function addBody(kg) {
+export function addBody(values) {
   const db = load(), date = todayISO();
+  const old = db.body.find((b) => b.date === date) || { date };
   db.body = db.body.filter((b) => b.date !== date);
-  db.body.push({ date, kg });
+  db.body.push({ ...old, ...values });
   save();
 }
 

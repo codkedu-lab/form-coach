@@ -18,7 +18,7 @@ export function rows(db) {
     const e = BY_ID[s.exerciseId], w = kg(s.weight, s.unit);
     out.push({ ref: s.id, from: 'session', kind: 'camera', date: s.date, ts: s.ts, name: s.name, group: e?.group || 'Other', pattern: s.pattern,
       sets: 1, reps: s.reps || 0, sec: s.holdSec || 0, kg: w, moved: w * (s.reps || 0), max: oneRepMax(w, s.reps, s.rir, e),
-      score: s.avgScore ?? null, posture: s.posture || null, faults: s.faults || {}, shown: s.weight, unit: s.unit });
+      score: s.avgScore ?? null, posture: s.posture || null, quad: s.quad ?? null, faults: s.faults || {}, shown: s.weight, unit: s.unit });
   }
   for (const l of db.lifts) {
     const e = BY_NAME[l.name.toLowerCase()], w = kg(l.weight, l.unit), n = l.sets || 1;
@@ -56,7 +56,7 @@ const mean = (xs) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : nu
 export function totals(rs) {
   return { days: new Set(rs.map((r) => r.date)).size, sets: rs.reduce((a, r) => a + r.sets, 0), reps: rs.reduce((a, r) => a + r.reps, 0),
     moved: Math.round(rs.reduce((a, r) => a + r.moved, 0)), minutes: rs.reduce((a, r) => a + (r.minutes || 0), 0),
-    score: mean(rs.map((r) => r.score).filter((x) => x != null)) };
+    score: mean(rs.map((r) => r.score).filter((x) => x != null)), quad: mean(rs.map((r) => r.quad).filter((x) => x != null)) };
 }
 
 /* Group by day, week or month depending on how much time is shown. Empty
