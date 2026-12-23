@@ -30,6 +30,8 @@
 
     <div class="card" id="home-install" hidden></div>
 
+    <div class="card plan-card" id="home-plan"></div>
+
     <div class="card" id="home-today"></div>
 
     <h2 class="sec">Start a set</h2>
@@ -37,6 +39,28 @@
 
     <h2 class="sec">Recent</h2>
     <div id="home-recent" class="list"></div>
+  </section>
+
+  <!-- ===================== PLAN ===================== -->
+  <section class="view" id="view-plan">
+    <header class="top"><h1>My program</h1><p class="tagline" id="plan-goal"></p></header>
+    <div class="card plan-card" id="plan-today"></div>
+    <div class="card" id="plan-cardio"></div>
+    <div class="card" id="plan-week"></div>
+    <form class="card" id="plan-form">
+      <h3>Change my program</h3>
+      <label for="pf-goal">My goal</label><select id="pf-goal"></select>
+      <div class="grid2">
+        <div><label for="pf-days">Days a week</label><select id="pf-days"></select></div>
+        <div><label for="pf-minutes">Minutes a day</label><select id="pf-minutes"></select></div>
+      </div>
+      <label for="pf-equip">Equipment</label>
+      <select id="pf-equip"><option value="gym">Full gym</option><option value="db">Dumbbells only</option></select>
+      <p class="lab">Body parts to be careful with</p>
+      <div id="pf-avoid"></div>
+      <p class="hint">Pain or an injury? See a doctor or physio first. This only leaves out the exercises that load that area most.</p>
+      <button class="btn primary block" type="submit">Build my program</button>
+    </form>
   </section>
 
   <!-- ===================== TRAIN ===================== -->
@@ -61,6 +85,8 @@
         <p class="tagline" id="setup-pattern"></p>
       </header>
 
+      <div class="card loadcard" id="setup-load" hidden></div>
+
       <div class="card camcard">
         <div class="camhead">
           <div>
@@ -71,7 +97,8 @@
         </div>
         <p class="why" id="setup-why"></p>
         <ul class="tips">
-          <li>Lean the phone against something solid at about hip height.</li>
+          <li>Phone on the tripod, about hip height, held upright.</li>
+          <li>Tap Start, walk to your spot and hold still. I begin when you are ready.</li>
           <li>Bright room. Do not stand with a window behind you.</li>
           <li>Wear something that contrasts with the wall behind you.</li>
         </ul>
@@ -129,6 +156,8 @@
     <div id="train-result" hidden>
       <header class="top"><h1>Set complete</h1></header>
       <div class="card result-head" id="result-head"></div>
+      <div class="card" id="result-load"></div>
+      <div class="card" id="result-posture"></div>
       <div class="card" id="result-faults"></div>
       <div class="card" id="result-advice"></div>
       <div class="card" id="result-reps"></div>
@@ -149,6 +178,7 @@
       <label for="lift-name">Exercise</label>
       <input list="lift-names" id="lift-name" name="lift-name" placeholder="Bench Press" autocomplete="off" required>
       <datalist id="lift-names"></datalist>
+      <p class="hint" id="lift-suggest" style="margin:8px 0 0"></p>
 
       <div class="grid3">
         <div>
@@ -170,6 +200,9 @@
         <option value="kg">kilograms (kg)</option>
         <option value="lb">pounds (lb)</option>
       </select>
+
+      <label for="lift-rir">How many more could you have done?</label>
+      <select id="lift-rir"><option value="">Not sure</option><option value="0">0 – nothing left</option><option value="1">1 more</option><option value="2">2 more</option><option value="3">3 more</option><option value="4">4 or more</option></select>
 
       <label for="lift-note">Note <span class="opt">(optional)</span></label>
       <input type="text" id="lift-note" name="lift-note" placeholder="felt heavy, last set to failure" autocomplete="off">
@@ -205,6 +238,12 @@
       <h3>Weight lifted per week</h3>
       <p class="hint">Total kilograms moved each week (weight × reps × sets) from your log. Pounds are converted to kg so weeks can be compared. The clearest sign you are getting stronger.</p>
       <div id="chart-volume"></div>
+    </div>
+
+    <div class="card">
+      <h3>Posture score</h3>
+      <p class="hint">Last four weeks, by part of the body.</p>
+      <div id="prog-posture"></div>
     </div>
 
     <div class="card">
@@ -244,7 +283,6 @@
       <h3>Coaching</h3>
       <label class="switch"><input type="checkbox" id="set-voice"><span>Speak corrections out loud</span></label>
       <label class="switch"><input type="checkbox" id="set-mirror"><span>Mirror the picture (front camera)</span></label>
-      <label class="switch"><input type="checkbox" id="set-vibrate"><span>Buzz the phone on a dangerous fault</span></label>
       <label for="set-model">Movement model</label>
       <select id="set-model"></select>
       <p class="hint" id="model-hint" style="margin-top:6px"></p>
@@ -270,6 +308,12 @@
     </div>
 
     <div class="card">
+      <h3>The science behind this app</h3>
+      <p class="hint">What I judge you against, who it comes from, and how sure we can be.</p>
+      <div id="science"></div>
+    </div>
+
+    <div class="card">
       <h3>About</h3>
       <p>Body tracking by Google's MediaPipe Pose Landmarker, running on this
          device. The model and the engine are served from this app, so once
@@ -284,6 +328,7 @@
   <!-- ===================== NAV ===================== -->
   <nav class="tabs" id="tabs">
     <a href="#home"     data-tab="home"><span class="ti">◇</span><span>Home</span></a>
+    <a href="#plan"     data-tab="plan"><span class="ti">☰</span><span>Program</span></a>
     <a href="#train"    data-tab="train"><span class="ti">◉</span><span>Coach</span></a>
     <a href="#log"      data-tab="log"><span class="ti">▤</span><span>Log</span></a>
     <a href="#progress" data-tab="progress"><span class="ti">◴</span><span>Progress</span></a>

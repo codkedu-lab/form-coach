@@ -5,6 +5,12 @@ order. It takes about five minutes, and you only ever do it once.
 
 ---
 
+## Before you start
+
+The repository must be **Public**. GitHub only gives free websites to public
+repositories. Public means people could see the app's code. They can **not** see
+your workouts, weights or video: those stay on your phone.
+
 ## Part 1 — Switch the website on (do this once, on a computer or phone)
 
 Your code is sitting in a GitHub repository. GitHub can publish it as a real
@@ -72,14 +78,15 @@ Open it from the new icon from now on.
 4. Read where to put the phone, then tap **Start camera**.
 5. Your phone asks *"Allow camera access?"* — tap **Allow**.
    It cannot work without this. The video stays on your phone.
-6. **The first time only**, it downloads the movement model — about 20 MB, so
+6. **The first time only**, it downloads the movement model — about 23 MB, so
    do this on wifi. It takes a few seconds. After that it is instant, and it
    works with no internet at all.
 7. Step back until the whole of you is in the picture. A green skeleton appears
    over your body. That means it can see you.
-8. Start squatting. The number on the left counts your reps. If your form slips,
+8. Hold still until it says **Go**, then start squatting. The number on the left counts your reps. If your form slips,
    a yellow bar appears and the phone talks to you.
-9. Tap **Finish set** when you are done, then **Save set**.
+9. Tap **Finish set**, check your weight, tap how many more reps you could have
+   done, then **Save set**. That is how it learns your next weight.
 
 ---
 
@@ -103,7 +110,7 @@ your knees caving in, which it cannot see from the side.
 For all of them:
 
 - Stand **2 to 3 metres** away — far enough that your head and feet both fit.
-- Phone at about **hip height**, leaned against something solid.
+- Phone on the tripod at about **hip height**, held upright.
 - Good light. **Do not stand with a bright window behind you** — you become a
   silhouette and it cannot find your joints.
 - Avoid wearing exactly the same colour as the wall behind you.
@@ -117,22 +124,17 @@ You are too close, or the light is poor, or a window is behind you. Step back
 until your whole body fits with room to spare, and turn so the light is on you.
 
 **"It is not counting my reps."**
-First, stand still for a second at the start — it measures your proportions
-before it starts counting, and says "stand still for a second so I can size you
-up" while it does. Then: it ignores very small movements on purpose, so
-fidgeting does not count. If it still will not count, check the chip at the top
-of the screen — if it has a ✕ next to it, you are standing the wrong way round.
+Get into position and hold still for a second. It says "Go" when it starts. If
+the label at the top shows a ✕, you are facing the wrong way.
 
 **"It counted a rep I did not do."**
 Something else moving in the frame, or a very baggy top. Train against a plain
 background if you can.
 
-**"The screen flashed red and the phone buzzed."**
-That is the injury warning, and it only fires for a handful of things: a
-rounding back, knees collapsing inward, hips sagging in a plank, leaning back
-under an overhead press, the bar drifting away from your legs. Stop the set,
-drop the weight, and read the advice on the summary screen. You can turn the
-buzz off in Settings, but think twice.
+**"The screen flashed red."**
+That is the strongest warning, for example a rounding back or knees falling
+inward. Stop the set, use less weight, and read the advice on the next screen.
+The phone never vibrates, so it is safe on a tripod.
 
 **"There is no sound."**
 Go to **Settings** and check *Speak corrections out loud* is on. On an iPhone,
@@ -159,5 +161,5 @@ Close the app completely and reopen it. That makes it fetch the new version.
   account and no usage limit.
 - **It works without internet** after the first run, so a basement gym is fine.
 - **Nothing you do is uploaded.** There is nowhere for it to go.
-- **The battery.** The camera and the model together use real power. Expect
-  roughly 10–15% an hour. Plug in for long sessions.
+- **The battery.** Camera and model together use a lot of power. Plug in for long
+  sessions.

@@ -35,18 +35,26 @@ export class ViewDetector {
   constructor() { this.votes = []; this.current = 'unclear'; }
   reset() { this.votes = []; this.current = 'unclear'; }
 
-  push(lms) {
-    const ls = lms[L.L_SHOULDER], rs = lms[L.R_SHOULDER];
-    const lh = lms[L.L_HIP], rh = lms[L.R_HIP];
+  push(lms, aspect = 1) {
+    // x is a fraction of the width and y of the height, so x must be rescaled
+    // before the two are compared. Without this a wide picture makes everyone
+    // look side-on and a tall phone picture makes everyone look face-on.
+    const q = (i) => (lms[i] ? { x: lms[i].x * aspect, y: lms[i].y } : null);
+    const ls = q(L.L_SHOULDER), rs = q(L.R_SHOULDER);
+    const lh = q(L.L_HIP), rh = q(L.R_HIP);
     if (!ls || !rs || !lh || !rh) return this.current;
     const shoulderMid = { x: (ls.x + rs.x) / 2, y: (ls.y + rs.y) / 2 };
     const hipMid = { x: (lh.x + rh.x) / 2, y: (lh.y + rh.y) / 2 };
     const torso = Math.hypot(shoulderMid.x - hipMid.x, shoulderMid.y - hipMid.y);
     let vote = 'unclear';
     if (torso > 1e-4) {
-      const span = Math.abs(ls.x - rs.x) / torso;
+      // Measured along the shoulder line and compared with the spine direction,
+      // so it also works lying down, as in a side plank.
+      const ex = ls.x - rs.x, ey = ls.y - rs.y;
+      const span = Math.hypot(ex, ey) / torso;
+      const turn = (hipMid.x - shoulderMid.x) * ey - (hipMid.y - shoulderMid.y) * ex;
       if (span < 0.42) vote = 'side';
-      else vote = ls.x > rs.x ? 'front' : 'back';
+      else vote = turn < 0 ? 'front' : 'back';
     }
     this.votes.push(vote);
     if (this.votes.length > 20) this.votes.shift();
@@ -72,26 +80,25 @@ export class Metrics {
   constructor() {
     this.view = new ViewDetector();
     this.wobbles = {};
-    this.prev = null;
+    this.armSide = 'L';
+    this.frontLeg = 'L';
+    this.legVotes = 0;
   }
 
   reset() {
     this.view.reset();
     for (const w of Object.values(this.wobbles)) w.reset();
-    this.prev = null;
+    this.legVotes = 0;
   }
 
-  track(name, value, size = 24) {
-    if (value == null || !isFinite(value)) return null;
-    if (!this.wobbles[name]) this.wobbles[name] = new Wobble(size);
-    const w = this.wobbles[name];
-    const range = w.range();
-    w.push(value);
-    return range;
+  track(name, value, t, ms = 1600) {
+    if (!this.wobbles[name]) this.wobbles[name] = new Wobble(ms);
+    this.wobbles[name].push(value, t);
+    return this.wobbles[name].range();
   }
 
   /* lms: raw (unmirrored) landmarks. aspect: videoWidth / videoHeight. */
-  compute(lms, aspect) {
+  compute(lms, aspect, t = 0) {
     const P = (i) => pt(lms, i, aspect);
     const v = (i) => lms[i]?.visibility ?? 0;
 
@@ -122,22 +129,18 @@ export class Metrics {
     const m = {};
 
     // --- which way am I facing ---
-    m.view = this.view.push(lms);
+    m.view = this.view.push(lms, aspect);
     m.viewConfidence = this.view.confidence;
 
-    // --- am I actually in shot ---
-    m.visHead = (v(L.NOSE) + v(L.L_EAR) + v(L.R_EAR)) / 3;
-    m.visArms = (v(L.L_ELBOW) + v(L.R_ELBOW) + v(L.L_WRIST) + v(L.R_WRIST)) / 4;
-    m.visHips = (v(L.L_HIP) + v(L.R_HIP)) / 2;
-    m.visKnees = (v(L.L_KNEE) + v(L.R_KNEE)) / 2;
-    m.visFeet = (v(L.L_ANKLE) + v(L.R_ANKLE) + v(L.L_HEEL) + v(L.R_HEEL)) / 4;
-    m.visBody = avgVis(lms, [11, 12, 23, 24, 25, 26, 27, 28]);
-    // A point pushed outside the picture means that part of you is cropped off.
-    const inFrame = (p) => p && p.nx > 0.02 && p.nx < 0.98 && p.ny > 0.02 && p.ny < 0.98;
-    m.headInFrame = inFrame(NOSE) && m.visHead > VIS;
-    m.feetInFrame = (inFrame(A.L) || inFrame(A.R)) && m.visFeet > VIS;
-    m.handsInFrame = (inFrame(W.L) || inFrame(W.R)) && m.visArms > VIS;
-    m.fullBody = m.headInFrame && m.feetInFrame && m.visBody > 0.6;
+    // --- am I actually in shot, region by region ---
+    // The better-seen side is what counts: from the side, your far arm and leg
+    // are hidden behind you and that is perfectly normal.
+    const inFrame = (i) => { const p = lms[i]; return p && p.x > 0.01 && p.x < 0.99 && p.y > 0.005 && p.y < 0.995; };
+    const seen = (l, r) => Math.max(inFrame(l) ? v(l) : 0, inFrame(r) ? v(r) : 0);
+    m.seen = {
+      shoulders: seen(11, 12), elbows: seen(13, 14), hands: seen(15, 16),
+      hips: seen(23, 24), knees: seen(25, 26), feet: seen(27, 28),
+    };
 
     // --- joint angles, left and right separately ---
     m.elbowL = angle(S.L, E.L, W.L);
@@ -153,20 +156,39 @@ export class Metrics {
     m.wristL = angle(E.L, W.L, IX.L);
     m.wristR = angle(E.R, W.R, IX.R);
 
-    // --- combined versions, so a rule can just say "the elbow" ---
-    const pair = (a, b, name) => {
+    // --- which side to believe ---
+    // Side-on, one arm is hidden and the tracker is guessing at it, so averaging
+    // the two would halve every angle. Use the arm that is clearly visible, or
+    // the one clearly doing the work in a single-arm lift.
+    const rangeL = this.track('eL', m.elbowL, t, 3000), rangeR = this.track('eR', m.elbowR, t, 3000);
+    const arm = { L: v(13) + v(15), R: v(14) + v(16) };
+    const other = this.armSide === 'L' ? 'R' : 'L';
+    const rng = { L: rangeL, R: rangeR };
+    if (rng[other] > 40 && rng[other] > 1.6 * rng[this.armSide]) this.armSide = other;
+    else if (arm[other] > arm[this.armSide] + 0.5 && rng[this.armSide] < 1.6 * rng[other]) this.armSide = other;
+    const legSide = v(25) + v(27) >= v(26) + v(28) ? 'L' : 'R';
+    m.armSide = this.armSide;
+    const sideOn = m.view === 'side';
+
+    const pair = (name, side) => {
+      const a = m[`${name}L`], b = m[`${name}R`];
       const vals = [a, b].filter((x) => x != null);
-      if (!vals.length) { m[name] = null; m[`${name}Diff`] = null; m[`${name}Max`] = null; return; }
-      m[name] = vals.reduce((s, x) => s + x, 0) / vals.length;   // average
-      m[`${name}Min`] = Math.min(...vals);
-      m[`${name}Max`] = Math.max(...vals);
-      m[`${name}Diff`] = vals.length === 2 ? Math.abs(a - b) : 0;
+      m[`${name}Diff`] = vals.length === 2 ? Math.abs(a - b) : null;
+      if (!vals.length) m[name] = null;
+      else if (sideOn && m[name + side] != null) m[name] = m[name + side];
+      else m[name] = vals.reduce((x, y) => x + y, 0) / vals.length;
     };
-    pair(m.elbowL, m.elbowR, 'elbow');
-    pair(m.kneeL, m.kneeR, 'knee');
-    pair(m.hipL, m.hipR, 'hip');
-    pair(m.ankleL, m.ankleR, 'ankle');
-    pair(m.armpitL, m.armpitR, 'armpit');
+    pair('elbow', this.armSide); pair('armpit', this.armSide);
+    pair('knee', legSide); pair('hip', legSide); pair('ankle', legSide);
+
+    // Which leg is in front? The one whose foot is further along the way the
+    // toes point. Used by lunges and split squats.
+    const facing = (T.L.x - HE.L.x) + (T.R.x - HE.R.x) >= 0 ? 1 : -1;
+    const lead = (A.L.x - A.R.x) * facing > 0 ? 'L' : 'R';
+    if (lead !== this.frontLeg) { if (++this.legVotes > 6) { this.frontLeg = lead; this.legVotes = 0; } }
+    else this.legVotes = 0;
+    const f = this.frontLeg;
+    m.kneeFront = m[`knee${f}`];
 
     // --- trunk ---
     m.torsoTilt = tiltFromVertical(shoulderMid, hipMid);
@@ -179,14 +201,15 @@ export class Metrics {
     if (m.hipTilt != null && m.hipTilt > 90) m.hipTilt = 180 - m.hipTilt;
     m.sideBend = safeRatio(shoulderMid && hipMid ? shoulderMid.x - hipMid.x : null, torsoLen);
 
-    // Where the hips sit against the shoulder-to-ankle line (planks, push-ups).
-    // Only meaningful when the body is laid out across the frame.
-    m.hipDev = null;
-    if (shoulderMid && hipMid && ankleMid) {
+    // Bend at the hips when the body is laid out flat, in degrees.
+    // Positive = hips sagging to the floor, negative = hips pushed up.
+    m.sag = null;
+    if (shoulderMid && hipMid && ankleMid && m.bodyLine != null) {
       const span = ankleMid.x - shoulderMid.x;
-      if (Math.abs(span) > 0.15) {
-        const t = (hipMid.x - shoulderMid.x) / span;
-        m.hipDev = hipMid.y - (shoulderMid.y + t * (ankleMid.y - shoulderMid.y));
+      if (Math.abs(span) > torsoLen) {
+        const k = (hipMid.x - shoulderMid.x) / span;
+        const below = hipMid.y - (shoulderMid.y + k * (ankleMid.y - shoulderMid.y));
+        m.sag = (180 - m.bodyLine) * Math.sign(below);
       }
     }
 
@@ -200,57 +223,57 @@ export class Metrics {
      * angle this reads correctly from the front as well as the side, because it
      * is a height difference rather than a bend pointing at the camera. */
     m.hipKneeGap = (hipMid && kneeMid) ? (kneeMid.y - hipMid.y) / torsoLen : null;
-    const shin = { L: dist(K.L, A.L), R: dist(K.R, A.R) };
-    m.kneeOverToeL = safeRatio(K.L && A.L ? Math.abs(K.L.x - A.L.x) : null, shin.L);
-    m.kneeOverToeR = safeRatio(K.R && A.R ? Math.abs(K.R.x - A.R.x) : null, shin.R);
-    m.kneeOverToe = Math.max(m.kneeOverToeL ?? 0, m.kneeOverToeR ?? 0) || null;
-    m.shinTilt = tiltFromVertical(K.L || K.R, A.L || A.R);
+    // How far the FRONT knee is past the front toes, in shin lengths.
+    const shin = dist(K[f], A[f]);
+    m.kneePastToe = safeRatio((K[f].x - T[f].x) * facing, shin);
+    m.shinTilt = tiltFromVertical(K[legSide], A[legSide]);
     // A heel coming off the floor shows as the heel rising above the toe.
     m.heelLiftL = (HE.L && T.L) ? (T.L.y - HE.L.y) / torsoLen : null;
     m.heelLiftR = (HE.R && T.R) ? (T.R.y - HE.R.y) / torsoLen : null;
 
     // --- the bar / hands ---
-    m.barX = wristMid ? wristMid.x : null;
-    m.barY = wristMid ? wristMid.y : null;
-    m.barHeightOverShoulder = (wristMid && shoulderMid) ? (shoulderMid.y - wristMid.y) / torsoLen : null;
+    const hand = sideOn ? W[this.armSide] : wristMid;
+    m.barX = hand ? hand.x : null;
+    m.barY = hand ? hand.y : null;
+    m.barHeightOverShoulder = (hand && shoulderMid) ? (shoulderMid.y - hand.y) / torsoLen : null;
     m.barOverMidfoot = safeRatio(
-      (wristMid && ankleMid) ? Math.abs(wristMid.x - ankleMid.x) : null, torsoLen);
+      (hand && ankleMid) ? Math.abs(hand.x - ankleMid.x) : null, torsoLen);
     m.gripRatio = safeRatio(dist(W.L, W.R), shoulderSpan);
     m.handOffset = safeRatio(
-      (wristMid && hipMid) ? wristMid.x - hipMid.x : null, torsoLen);
+      (hand && hipMid) ? hand.x - hipMid.x : null, torsoLen);
     m.handHeight = safeRatio(
-      (wristMid && hipMid) ? hipMid.y - wristMid.y : null, torsoLen);
+      (hand && hipMid) ? hipMid.y - hand.y : null, torsoLen);
     // Scaled by torso length, never by shoulder width: seen from the side the
     // two shoulders overlap, so shoulder width is near zero and useless here.
     m.wristOverElbowL = safeRatio(W.L && E.L ? Math.abs(W.L.x - E.L.x) : null, torsoLen);
     m.wristOverElbowR = safeRatio(W.R && E.R ? Math.abs(W.R.x - E.R.x) : null, torsoLen);
-    m.wristOverElbow = Math.max(m.wristOverElbowL ?? 0, m.wristOverElbowR ?? 0) || null;
-    m.elbowBehindBodyL = safeRatio(E.L && S.L ? E.L.x - S.L.x : null, torsoLen);
-    m.elbowBehindBodyR = safeRatio(E.R && S.R ? E.R.x - S.R.x : null, torsoLen);
+    m.wristOverElbow = sideOn ? m[`wristOverElbow${this.armSide}`] : Math.max(m.wristOverElbowL ?? 0, m.wristOverElbowR ?? 0);
     m.elbowDriftL = safeRatio(E.L && S.L ? Math.abs(E.L.x - S.L.x) : null, torsoLen);
     m.elbowDriftR = safeRatio(E.R && S.R ? Math.abs(E.R.x - S.R.x) : null, torsoLen);
-    m.elbowDrift = Math.max(m.elbowDriftL ?? 0, m.elbowDriftR ?? 0) || null;
-    m.chinOverBar = (NOSE && wristMid) ? (wristMid.y - NOSE.y) / torsoLen : null;
-    m.overheadLockout = (wristMid && shoulderMid && m.elbow != null)
-      ? (wristMid.y < shoulderMid.y && m.elbow > 160) : null;
+    m.elbowDrift = sideOn ? m[`elbowDrift${this.armSide}`] : Math.max(m.elbowDriftL ?? 0, m.elbowDriftR ?? 0);
+    m.chinOverBar = (NOSE && hand) ? (hand.y - NOSE.y) / torsoLen : null;
+    m.overheadLockout = (hand && shoulderMid && m.elbow != null)
+      ? (hand.y < shoulderMid.y && m.elbow > 160) : null;
 
     // --- left vs right balance ---
+    m.handDiff = safeRatio(W.L && W.R ? Math.abs(W.L.y - W.R.y) : null, torsoLen);
     m.shoulderHeightDiff = safeRatio(S.L && S.R ? Math.abs(S.L.y - S.R.y) : null, torsoLen);
     m.hipHeightDiff = safeRatio(H.L && H.R ? Math.abs(H.L.y - H.R.y) : null, torsoLen);
     m.weightShift = safeRatio(
       (hipMid && ankleMid) ? hipMid.x - ankleMid.x : null, torsoLen);
 
     // --- things that only make sense over several frames ---
-    // Movement over time, all in torso units so distance from the phone and
-    // body size do not change the numbers.
-    m.barDrift = this.track('barX', m.barX == null ? null : m.barX / torsoLen, 24);
-    m.torsoWobble = this.track('torsoTilt', m.torsoTilt, 24);
-    m.hingeWobble = this.track('hinge', m.hinge, 24);
-    m.hipSwing = this.track('hipX', hipMid ? hipMid.x / torsoLen : null, 24);
-    m.shoulderSway = this.track('shoulderX', shoulderMid ? shoulderMid.x / torsoLen : null, 24);
+    // Measure the movement first, THEN scale it. Scaling each frame first turns
+    // tiny flickers in body size into large fake movement.
+    m.barDrift = this.track('barX', m.barX, t) / torsoLen;
+    m.hipSwing = this.track('hipX', hipMid ? hipMid.x : null, t) / torsoLen;
+    m.torsoWobble = this.track('torsoTilt', m.torsoTilt, t);
+    m.hingeWobble = this.track('hinge', m.hinge, t);
 
     // --- scale, for drawing and for "are you far enough away" ---
     m.torsoLen = torsoLen;
+    m.bodyX = shoulderMid ? shoulderMid.x : null;
+    m.bodyY = shoulderMid ? shoulderMid.y : null;
     m.bodyHeightFrac = (NOSE && ankleMid) ? Math.abs(ankleMid.y - NOSE.y) : null;
 
     return m;

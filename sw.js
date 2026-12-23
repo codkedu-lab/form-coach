@@ -1,75 +1,36 @@
 /* sw.js — makes the app work with no internet.
- *
- * The app shell is cached as soon as the app is installed. The big files (the
- * movement model and the engine that runs it) are cached the first time they
- * are used, so after one workout the whole app works offline.
- */
-
-const VERSION = 'formcoach-v1';
-const SHELL = [
-  './',
-  './index.html',
-  './css/app.css',
-  './js/app.js',
-  './js/analyzer.js',
-  './js/catalog.js',
-  './js/metrics.js',
-  './js/patterns.js',
-  './js/charts.js',
-  './js/coach.js',
-  './js/geom.js',
-  './js/pose.js',
-  './js/store.js',
+ * Change VERSION on every release: phones then fetch the new app by themselves.
+ * The big model files live in their own cache so an update never re-downloads them. */
+const VERSION = 'formcoach-app-3';
+const BIG = 'formcoach-models-1';
+const SHELL = ['./', './index.html', './css/app.css', './manifest.json', './icons/icon-192.png', './icons/icon-512.png',
   './vendor/vision_bundle.mjs',
-  './manifest.json',
-  './icons/icon-192.png',
-  './icons/icon-512.png',
-];
+  ...['app', 'analyzer', 'catalog', 'charts', 'coach', 'geom', 'metrics', 'patterns', 'planner', 'pose', 'science', 'store'].map((f) => `./js/${f}.js`)];
+const isBig = (url) => /\.(task|wasm)$|vision_wasm/.test(url.pathname);
 
 self.addEventListener('install', (e) => {
-  e.waitUntil(
-    caches.open(VERSION)
-      .then((c) => c.addAll(SHELL))
-      .then(() => self.skipWaiting())
-      .catch(() => self.skipWaiting())   // a missing file must not block install
-  );
+  e.waitUntil(caches.open(VERSION)
+    .then((c) => c.addAll(SHELL.map((u) => new Request(u, { cache: 'reload' }))))
+    .then(() => self.skipWaiting()));
 });
-
 self.addEventListener('activate', (e) => {
-  e.waitUntil(
-    caches.keys()
-      .then((keys) => Promise.all(keys.filter((k) => k !== VERSION).map((k) => caches.delete(k))))
-      .then(() => self.clients.claim())
-  );
+  e.waitUntil(caches.keys()
+    .then((keys) => Promise.all(keys.filter((k) => k.startsWith('formcoach') && k !== VERSION && k !== BIG).map((k) => caches.delete(k))))
+    .then(() => self.clients.claim()));
 });
-
 self.addEventListener('fetch', (e) => {
-  const req = e.request;
-  if (req.method !== 'GET') return;
-  const url = new URL(req.url);
-  if (url.origin !== self.location.origin) return;
-
+  const url = new URL(e.request.url);
+  if (e.request.method !== 'GET' || url.origin !== self.location.origin) return;
   e.respondWith((async () => {
-    const cached = await caches.match(req, { ignoreSearch: true });
-    if (cached) {
-      // Refresh the page shell quietly in the background so updates land.
-      if (req.mode === 'navigate') {
-        fetch(req).then((r) => {
-          if (r && r.ok) caches.open(VERSION).then((c) => c.put(req, r.clone()));
-        }).catch(() => {});
-      }
-      return cached;
-    }
+    const hit = await caches.match(e.request, { ignoreSearch: true });
+    if (hit) return hit;
     try {
-      const res = await fetch(req);
-      if (res && res.ok && res.type === 'basic') {
-        const copy = res.clone();
-        caches.open(VERSION).then((c) => c.put(req, copy)).catch(() => {});
-      }
+      const res = await fetch(e.request);
+      if (res.ok && isBig(url)) { const copy = res.clone(); caches.open(BIG).then((c) => c.put(e.request, copy)).catch(() => {}); }
       return res;
     } catch (err) {
-      const fallback = await caches.match('./index.html');
-      if (req.mode === 'navigate' && fallback) return fallback;
+      const home = e.request.mode === 'navigate' && await caches.match('./index.html');
+      if (home) return home;
       throw err;
     }
   })());

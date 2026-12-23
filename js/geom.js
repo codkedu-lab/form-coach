@@ -102,17 +102,20 @@ export class Smoother {
   }
 }
 
-/* Tracks the spread of a value over a short window — used to spot swinging. */
+/* Tracks how far a value has moved over the last stretch of TIME (not a number
+ * of frames, because a slow phone delivers half the frames of a fast one). */
 export class Wobble {
-  constructor(size = 20) { this.size = size; this.buf = []; }
+  constructor(ms = 1600) { this.ms = ms; this.buf = []; }
   reset() { this.buf = []; }
-  push(v) {
+  push(v, t) {
     if (v == null || !isFinite(v)) return;
-    this.buf.push(v);
-    if (this.buf.length > this.size) this.buf.shift();
+    this.buf.push([t, v]);
+    while (this.buf.length && t - this.buf[0][0] > this.ms) this.buf.shift();
   }
   range() {
     if (this.buf.length < 5) return 0;
-    return Math.max(...this.buf) - Math.min(...this.buf);
+    let lo = Infinity, hi = -Infinity;
+    for (const [, v] of this.buf) { if (v < lo) lo = v; if (v > hi) hi = v; }
+    return hi - lo;
   }
 }

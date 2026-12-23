@@ -1,0 +1,35 @@
+/* science.js — what the app's rules are based on, and how sure we can be.
+ * Shown in Settings. `sure`: 'strong' | 'some' | 'rule' (a coaching rule or our
+ * own setting, not a research finding). */
+export const SCIENCE = [
+  { topic: 'Physics: levers', sure: 'strong', used: 'Bar path, back lean, bar close to the body',
+    text: 'Newton’s mechanics. The load on a joint is the weight multiplied by its sideways distance from that joint. A bar further from you pulls harder on your lower back.' },
+  { topic: 'Finding your body', sure: 'some', used: '33 body points and every angle',
+    text: 'Google’s BlazePose model (Bazarevsky and colleagues, 2020). Independent tests on squats found knee angles off by roughly 5 to 15 degrees, so treat angles as good estimates, not measurements.',
+    link: 'https://research.google/blog/on-device-real-time-body-pose-tracking-with-mediapipe-blazepose/' },
+  { topic: 'The angle limits and the posture score', sure: 'rule', used: 'Every green, yellow and red judgement',
+    text: 'These cut-off numbers are this app’s own settings. They follow common coaching standards, such as hips level with knees in a squat, and were adjusted using video of real people. They are not from one scientist or study.' },
+  { topic: 'When to add weight', sure: 'strong', used: 'Weight suggestions',
+    text: 'American College of Sports Medicine, 2009: add 2–10% once you can do one or two reps more than your target. The app waits for every set to reach the top of the range.',
+    link: 'https://pubmed.ncbi.nlm.nih.gov/19204579/' },
+  { topic: 'Heavy for strength, about 10 sets for muscle', sure: 'strong', used: 'Your program',
+    text: 'American College of Sports Medicine, 2026: around 80% of your maximum for 2–3 sets builds strength; about 10 sets per muscle each week builds muscle; train each muscle at least twice a week. Training to failure is not needed.',
+    link: 'https://acsm.org/resistance-training-guidelines-update-2026/' },
+  { topic: 'More weekly sets, more progress', sure: 'strong', used: 'Your program',
+    text: 'Schoenfeld, Ogborn and Krieger, 2017 (muscle) and Ralston and colleagues, 2017 (strength).', link: 'https://pubmed.ncbi.nlm.nih.gov/28755103/' },
+  { topic: '“How many more could you do?”', sure: 'strong', used: 'The question after each set',
+    text: 'The reps-in-reserve scale, Zourdos and colleagues, 2016. Tested in lifters doing squats.', link: 'https://openrepository.aut.ac.nz/items/efef3b25-6701-4fb5-bb82-55fcd2a26027' },
+  { topic: 'Estimated one-rep max', sure: 'some', used: 'Personal bests',
+    text: 'Boyd Epley’s formula, 1985: weight × (1 + reps ÷ 30). It is a coach’s chart, not a study. It is less accurate above 10 reps, and formulas like it guessed deadlifts 9–14% too low in one test.' },
+  { topic: 'Lifting while losing fat', sure: 'some', used: 'The “stronger + lose fat” goal',
+    text: 'A 2025 review of studies found lifting while dieting helps you keep muscle and lose more fat, but does not change total weight lost. Food does most of that.', link: 'https://pmc.ncbi.nlm.nih.gov/articles/PMC12406911/' },
+  { topic: 'Cardio target', sure: 'strong', used: '150 minutes a week',
+    text: 'World Health Organization, 2020: 150–300 minutes of moderate activity a week, plus strength work on two or more days.', link: 'https://pmc.ncbi.nlm.nih.gov/articles/PMC7719906/' },
+  { topic: 'Rounded back', sure: 'some', used: 'Red warning on deadlifts',
+    text: 'Scientists disagree. Stuart McGill’s lab showed repeated bending under load can damage spine discs from pigs. A 2020 review of studies in people (Saraceni) found no clear link between bending while lifting and back pain. The app takes the careful side.', link: 'https://pubmed.ncbi.nlm.nih.gov/11114441/' },
+  { topic: 'Knees falling inward', sure: 'some', used: 'Red warning on squats',
+    text: 'Hewett and colleagues, 2005, found it predicts knee injury in female athletes landing from jumps. It has not been shown the same way for squats, so this is a careful choice too.' },
+  { topic: 'Knees past your toes', sure: 'some', used: 'Only a gentle tip',
+    text: 'Fry and colleagues, 2003: blocking the knees from moving forward lowers knee load but moves it to the hips. Going past your toes is not a mistake by itself.', link: 'https://pubmed.ncbi.nlm.nih.gov/14636100/' },
+];
+export const SURE = { strong: 'Good evidence', some: 'Some evidence', rule: 'Our own setting' };

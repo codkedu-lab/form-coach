@@ -9,6 +9,7 @@ export class Coach {
   constructor(getSettings) {
     this.getSettings = getSettings;
     this.lastSpokeAt = 0;
+    this.lastFixAt = 0;
     this.lastCueAt = {};
     this.unlocked = false;
     this.available = typeof speechSynthesis !== 'undefined';
@@ -60,10 +61,12 @@ export class Coach {
     const now = Date.now();
     const gap = urgent ? 1400 : (this.getSettings().cueGapMs ?? 3200);
     const repeatGap = urgent ? 4000 : Math.max(7000, gap * 2.2);
-    if (now - this.lastSpokeAt < gap) return false;
+    // Only an earlier CORRECTION can hold this one back. Counting never may.
+    if (now - this.lastFixAt < gap) return false;
     if (now - (this.lastCueAt[id] || 0) < repeatGap) return false;
     this.lastCueAt[id] = now;
-    this.say(text, { interrupt, rate: urgent ? 1.15 : 1.05 });
+    this.lastFixAt = now;
+    this.say(text, { interrupt: true, rate: urgent ? 1.15 : 1.05 });
     return true;
   }
 
@@ -82,5 +85,5 @@ export class Coach {
 
   stop() { try { speechSynthesis.cancel(); } catch { /* ignore */ } }
 
-  reset() { this.lastCueAt = {}; this.lastSpokeAt = 0; }
+  reset() { this.lastCueAt = {}; this.lastFixAt = 0; this.lastSpokeAt = 0; }
 }

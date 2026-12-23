@@ -6,13 +6,16 @@ import { PoseEngine, MODELS } from './pose.js';
 import { Coach } from './coach.js';
 import { SKELETON } from './geom.js';
 import * as store from './store.js';
+import * as planner from './planner.js';
+import { AREAS } from './patterns.js';
+import { SCIENCE, SURE } from './science.js';
 import * as charts from './charts.js';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) =>
   ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
-const TABS = ['home', 'train', 'log', 'progress', 'settings'];
+const TABS = ['home', 'plan', 'train', 'log', 'progress', 'settings'];
 const VIEW_WORD = { side: 'Side-on', front: 'Facing you', back: 'From behind' };
 
 const pose = new PoseEngine();
@@ -20,7 +23,8 @@ const coach = new Coach(() => store.settings());
 
 const session = {
   entry: null, analyzer: null, running: false, rafId: null,
-  facing: 'user', wakeLock: null, shownCue: '', lastBuzz: 0, filter: 'all',
+  facing: 'user', wakeLock: null, shownCue: '', filter: 'all',
+  weight: null, rir: null, guideText: '', guideSince: 0, guideSaid: 0,
 };
 
 /* ===================== navigation ===================== */
@@ -31,7 +35,7 @@ function show(tab) {
   for (const t of TABS) $(`view-${t}`).classList.toggle('active', t === tab);
   for (const a of document.querySelectorAll('.tabs a')) a.classList.toggle('on', a.dataset.tab === tab);
   window.scrollTo(0, 0);
-  ({ home: renderHome, log: renderLog, progress: renderProgress, settings: renderSettings,
+  ({ home: renderHome, plan: renderPlan, log: renderLog, progress: renderProgress, settings: renderSettings,
      train: () => trainStep('choose') }[tab] || (() => {}))();
 }
 function route() { show((location.hash || '#home').slice(1).split('?')[0]); }
@@ -132,10 +136,15 @@ function favourites(n = 4) {
 }
 
 function renderHome() {
+  plan();
   renderRings($('home-rings'));
   renderInstallHint();
-  const today = store.todayISO();
-  const setsToday = store.setsOn(today);
+  const c = planner.current(plan(), today());
+  store.save();
+  $('home-plan').innerHTML = `<h3>${c.finished ? 'Done today' : 'Today’s workout'}: ${esc(c.session.title)}</h3>
+    <p class="hint">${c.session.items.map((it) => esc(it.name)).join(' · ')}</p>
+    <button class="btn ${c.finished ? 'ghost' : 'primary'}" data-goto="plan" style="width:100%">${c.finished ? 'See my program' : `Start · about ${c.session.minutes} min`}</button>`;
+  const setsToday = store.setsOn(today());
   const streak = store.streakDays();
   const { sum } = weekNow();
   $('home-today').innerHTML = `
@@ -166,7 +175,7 @@ function exCard(e) {
   </button>`;
 }
 
-const scoreClass = (n) => (n >= 85 ? 'good' : n >= 65 ? 'ok' : 'poor');
+const scoreClass = (n) => (n >= 80 ? 'good' : n >= 65 ? 'ok' : 'poor');
 
 function entryRow(e) {
   if (e.kind === 'lift') {
@@ -176,7 +185,7 @@ function entryRow(e) {
         <div class="item-sub">${esc(e.date)} · ${w} × ${esc(e.reps)} × ${esc(e.sets)} set${e.sets === 1 ? '' : 's'}${e.note ? ` · ${esc(e.note)}` : ''}</div>
       </div><div class="item-right"><span class="pill ok">logged</span></div></div>`;
   }
-  const detail = e.holdSec ? `${e.holdSec}s hold` : `${e.reps} rep${e.reps === 1 ? '' : 's'}`;
+  const detail = e.holdSec ? `${e.holdSec}s hold` : `${e.weight ? `${e.weight} ${e.unit} × ` : ''}${e.reps} rep${e.reps === 1 ? '' : 's'}`;
   return `<div class="item"><div class="item-main">
       <div class="item-title">${esc(e.name)}</div>
       <div class="item-sub">${esc(e.date)} · ${detail} · camera</div>
@@ -214,12 +223,20 @@ function chooseExercise(id) {
   const e = BY_ID[id];
   if (!e) return;
   session.entry = e;
-  if (location.hash !== '#train') { location.hash = '#train'; }
+  // Not location.hash: that would fire a second render and jump back to the list.
+  if (location.hash !== '#train') history.pushState(null, '', '#train');
   show('train');
 
   $('setup-name').textContent = e.name;
   $('setup-status').textContent = '';
   $('setup-status').className = 'status';
+
+  const a = adviceFor(e);
+  session.weight = a.weight ?? null;
+  $('setup-load').hidden = false;
+  $('setup-load').innerHTML = `<h3>${a.seconds ? 'Hold for' : a.weight == null ? 'First time' : 'Suggested weight'}: <span class="act-${a.action}">${esc(loadText(a))}</span></h3>
+    <p class="big">${a.seconds ? '' : `${a.target.lo}–${a.target.hi} reps, stop with about ${a.target.rir} left in you.`}</p>
+    <p class="hint">${esc(a.why)}</p>${a.seconds || !e.cameraCoached ? '' : weightField('setup-weight', a.weight)}`;
 
   if (!e.cameraCoached) {
     $('setup-pattern').textContent = 'The camera cannot judge this one honestly.';
@@ -241,7 +258,8 @@ function chooseExercise(id) {
   $('setup-diagram').innerHTML = diagram(e.view);
   $('setup-why').textContent = c.why;
   $('setup-brief').innerHTML = briefHTML(e, false);
-  if (e.note) { $('setup-note').hidden = false; $('setup-note').innerHTML = `<strong>Worth knowing.</strong> <p style="margin:6px 0 0">${esc(e.note)}</p>`; }
+  const notes = [e.note, e.pattern.realVideo ? null : 'The rules for this movement have only been tested on simulated bodies so far, not on video of real people. Expect some wrong calls, and trust your own feeling first.'].filter(Boolean);
+  if (notes.length) { $('setup-note').hidden = false; $('setup-note').innerHTML = `<strong>Worth knowing.</strong> ${notes.map((n) => `<p style="margin:6px 0 0">${esc(n)}</p>`).join('')}`; }
   else $('setup-note').hidden = true;
   $('setup-start').textContent = 'Start camera';
   trainStep('setup');
@@ -270,7 +288,8 @@ function trainStep(step) {
 async function startLive() {
   const e = session.entry;
   if (!e) return;
-  if (!e.cameraCoached) { location.hash = '#log'; prefillLog(e.name); return; }
+  if (!e.cameraCoached) { prefillLog(e.name); return; }
+  if ($('setup-weight')) session.weight = readWeight('setup-weight');
 
   const st = $('setup-status');
   const btn = $('setup-start');
@@ -313,7 +332,8 @@ async function startLive() {
   document.querySelector('.stage').classList.toggle(
     'mirror', session.facing === 'user' && store.settings().mirror !== false);
 
-  coach.say(`${e.name}. ${e.view === 'side' ? 'Stand side-on' : e.view === 'front' ? 'Face me' : 'Turn your back to me'}, and give me a second to size you up.`);
+  session.guideSaid = performance.now();
+  coach.say(`${e.name}. ${e.view === 'side' ? 'Stand side-on' : e.view === 'front' ? 'Face the phone' : 'Turn your back to the phone'}, and hold still when you are ready.`);
   await requestWakeLock();
   loop();
 }
@@ -327,12 +347,14 @@ function releaseWakeLock() {
   session.wakeLock = null;
 }
 
-function buzz(pattern) {
-  if (!store.settings().vibrate) return;
-  const now = Date.now();
-  if (now - session.lastBuzz < 2500) return;
-  session.lastBuzz = now;
-  try { navigator.vibrate?.(pattern); } catch { /* ignore */ }
+/* You are standing three metres from the screen, so setup advice is spoken too:
+ * once it has been true for two seconds, then every nine. */
+function speakGuidance(guidance, now) {
+  const text = guidance ? guidance.text.split(/(?<=[.…])\s/)[0] : '';
+  if (text !== session.guideText) { session.guideText = text; session.guideSince = now; return; }
+  if (!text || now - session.guideSince < 2000 || now - session.guideSaid < 9000) return;
+  session.guideSaid = now;
+  coach.say(text);
 }
 
 function loop() {
@@ -362,6 +384,8 @@ function loop() {
   const g = $('hud-guidance');
   if (state.guidance) { g.textContent = state.guidance.text; g.hidden = false; }
   else g.hidden = true;
+  speakGuidance(state.guidance, now);
+  if (state.started) coach.say(e.pattern.type === 'hold' ? 'Go. Hold it there.' : 'Go.', { interrupt: true });
 
   // The live correction: worst problem wins, and a dangerous one shouts.
   const cueEl = $('hud-cue');
@@ -372,7 +396,6 @@ function loop() {
     cueEl.className = `hud-cue sev-${top.severity}`;
     $('danger-frame').hidden = top.severity !== 'danger';
     if (top.severity === 'danger') {
-      buzz([180, 90, 180]);
       coach.cue(top.id, top.cue, { interrupt: true, urgent: true });
     } else if (top.severity === 'fault') {
       coach.cue(top.id, top.cue);
@@ -439,6 +462,7 @@ function stopLive(toResult = true) {
   pose.stopCamera();
   coach.stop();
   releaseWakeLock();
+  session.analyzer?.finish();
   const v = $('cam'); if (v) v.srcObject = null;
   if (toResult) showResult(); else trainStep('choose');
 }
@@ -449,7 +473,7 @@ function currentSummary() {
   const a = session.analyzer, e = session.entry;
   if (!a || !e) return null;
   const faults = {};
-  for (const r of a.repLog) for (const f of r.faults) faults[f.id] = (faults[f.id] || 0) + 1;
+  for (const f of a.coaching()) faults[f.id] = f.unit === 's' ? 1 : f.count;
   const hold = e.pattern.type === 'hold';
   return {
     exerciseId: e.id, name: e.name, mode: 'camera', pattern: e.patternId,
@@ -459,8 +483,9 @@ function currentSummary() {
     sets: 1,
     avgScore: hold ? (a.holdTotal > 0 ? Math.round((a.holdGood / a.holdTotal) * 100) : null)
                    : a.averageScore(),
-    faults,
-    repLog: a.repLog.map((r) => ({ score: r.score, depth: r.depth, faults: r.faults.map((f) => f.id) })),
+    faults, posture: a.posture(),
+    weight: hold ? null : session.weight, unit: store.settings().unit, rir: session.rir,
+    repLog: a.repLog.map((r) => ({ score: r.score, depth: r.depth, danger: r.faults.some((f) => f.severity === 'danger') })),
   };
 }
 
@@ -480,12 +505,22 @@ function showResult() {
     </div>
     <p class="hint" style="margin-top:12px">${esc(e.name)}${sum.view ? ` · filmed ${esc((VIEW_WORD[sum.view] || sum.view).toLowerCase())}` : ''}</p>`;
 
+  session.rir = null;
+  $('result-load').innerHTML = hold || !sum.reps ? '' : `<h3>Your weight</h3>${weightField('result-weight', session.weight)}
+    <p class="lab">How many more reps could you have done?</p>
+    <div class="rir" id="result-rir">${['0', '1', '2', '3', '4+'].map((t, i) => `<button type="button" class="chip" data-rir="${i}">${t}</button>`).join('')}</div>
+    <p class="hint" style="margin:10px 0 0">I use both to pick your next weight.</p>`;
+  $('result-load').hidden = hold || !sum.reps;
+  $('result-posture').innerHTML = `<h3>Posture score</h3>${postureBars(sum.posture)}
+    ${e.pattern.realVideo ? '' : '<p class="hint" style="margin:10px 0 0">Still learning: the rules for this movement have only been tested on simulated bodies, not real video. Trust your own feeling first.</p>'}`;
+  $('result-posture').hidden = sum.avgScore == null;
+
   const advice = session.analyzer.coaching();
   $('result-faults').innerHTML = advice.length
     ? `<h3>What went wrong</h3>${advice.map((f) =>
-        `<div class="fault-item sev-${f.severity}"><span class="fault-n">${esc(f.count)}×</span>
+        `<div class="fault-item sev-${f.severity}"><span class="fault-n">${esc(f.count)}${f.unit || '×'}</span>
          <span><strong>${esc(f.cue)}</strong>${f.severity === 'danger'
-           ? ' <span class="tag-danger">injury risk</span>' : ''}</span></div>`).join('')}`
+           ? ' <span class="tag-danger">stop and fix</span>' : ''}</span></div>`).join('')}`
     : `<h3>What went wrong</h3><p class="hint" style="margin:0">Nothing flagged. ${
         hold ? 'You held the line.' : 'Every rep was clean.'}</p>`;
 
@@ -514,19 +549,136 @@ function showResult() {
 }
 
 function saveSet(again) {
+  if ($('result-weight')) session.weight = readWeight('result-weight');
   const sum = currentSummary();
   if (!sum) return;
   store.addSession(sum);
+  markDone(session.entry.id, 1);
   toast(`Saved — ${sum.name}`);
-  if (again) trainStep('setup'); else location.hash = '#home';
+  if (again) chooseExercise(session.entry.id);
+  else location.hash = planItem(session.entry.id) ? '#plan' : '#home';
+}
+
+/* ===================== posture ===================== */
+
+const word = (n) => (n >= 90 ? 'Excellent' : n >= 80 ? 'Good' : n >= 65 ? 'Fair' : 'Needs work');
+
+function postureBars(p, before = {}) {
+  return Object.entries(AREAS).map(([a, label]) => {
+    const v = p[a];
+    if (v == null) return `<div class="pbar off"><span>${esc(label)}</span><span class="pnone">not visible from this angle</span></div>`;
+    const d = before[a] == null ? '' : v - before[a];
+    const trend = d === '' ? '' : d > 1 ? ` ▲ ${d}` : d < -1 ? ` ▼ ${-d}` : ' =';
+    return `<div class="pbar"><span>${esc(label)}</span><b class="${scoreClass(v)}">${v}<small>${trend}</small></b>
+      <div class="ptrack"><i class="${scoreClass(v)}" style="width:${Math.max(3, v)}%"></i></div><em>${word(v)}</em></div>`;
+  }).join('');
+}
+
+/* ===================== program ===================== */
+
+const today = () => store.todayISO();
+
+function plan() {
+  const db = store.load();
+  if (!db.plan) { db.plan = planner.newPlan({}, today()); syncTargets(db.plan); store.save(); }
+  return db.plan;
+}
+/* The weekly rings follow the program, so the two can never disagree. */
+function syncTargets(p) {
+  const week = planner.buildWeek(p.profile, 0, p.swaps);
+  store.setSetting('weeklyDaysTarget', p.profile.days);
+  store.setSetting('weeklySetsTarget', week.reduce((a, d) => a + d.items.reduce((x, it) => x + it.sets, 0), 0));
+}
+const planItem = (id) => planner.current(plan(), today()).session.items.find((it) => it.id === id);
+function markDone(id, sets) { planner.markDone(plan(), today(), id, sets); store.save(); }
+
+function adviceFor(e) {
+  const target = planner.targetFor(plan(), today(), e);
+  const db = store.load(), unit = store.settings().unit || 'kg';
+  return { target, ...(target.unit === 's' ? planner.suggestHold(db, e, target) : planner.nextSet(db, e, target, today(), unit)) };
+}
+const ICON = { up: '▲', down: '▼', hold: '=', start: '★' };
+function loadText(a) {
+  if (a.seconds) return `${a.seconds} seconds`;
+  if (a.weight == null) return 'choose a weight';
+  return a.weight === 0 ? 'bodyweight' : `${a.weight} ${a.unit}`;
+}
+function weightField(id, value) {
+  const u = store.settings().unit || 'kg';
+  return `<label for="${id}">Weight (${u}) <span class="opt">0 = bodyweight. Dumbbells: the weight of one.</span></label>
+    <input type="number" id="${id}" inputmode="decimal" min="0" step="any" value="${value == null ? '' : esc(value)}" placeholder="type your weight">`;
+}
+function readWeight(id) {
+  const v = parseFloat($(id).value);
+  return isFinite(v) && v >= 0 ? v : null;
+}
+
+function sessionRows(c) {
+  return c.session.items.map((it) => {
+    const e = planner.entryOf(it), a = adviceFor(e), n = c.done[it.key] || 0;
+    return `<div class="prow ${n >= it.sets ? 'done' : ''}">
+      <button class="prow-go" data-ex="${esc(it.id)}">
+        <span class="exrow-name">${esc(it.name)}</span>
+        <span class="prow-load"><i class="act-${a.action}">${ICON[a.action]}</i> ${esc(loadText(a))} · ${it.sets} × ${it.lo}–${it.hi}${it.unit === 's' ? ' s' : ''}</span>
+        <span class="exrow-meta">${esc(a.why)} Rest ${it.rest >= 120 ? `${it.rest / 60} min` : `${it.rest} s`}.</span>
+      </button>
+      <span class="prow-side"><b>${n}/${it.sets}</b><button class="mini" data-swap="${esc(it.key)}" aria-label="Swap ${esc(it.name)} for another exercise">Swap</button></span></div>`;
+  }).join('');
+}
+
+function renderPlan() {
+  const p = plan(), c = planner.current(p, today()), g = planner.GOALS[p.profile.goal];
+  store.save();
+  $('plan-goal').textContent = `${g.label} · ${p.profile.days} days a week`;
+  $('plan-today').innerHTML = `<h3>${c.finished ? 'Done today' : 'Today'}: ${esc(c.session.title)}</h3>
+    <p class="hint">About ${c.session.minutes} minutes. Warm up first with 2–3 lighter sets of the first lift.</p>
+    ${sessionRows(c)}
+    ${c.finished ? '<p class="status ok" style="margin:12px 0 0">Finished. Rest well.</p>' : '<button class="btn primary" id="plan-finish" style="width:100%;margin-top:14px">Finish workout</button>'}`;
+  const done = store.cardioThisWeek();
+  $('plan-cardio').innerHTML = `<h3>Cardio this week: ${done} of 150 min</h3>
+    <p class="hint">${c.session.cardio ? `Today: ${c.session.cardio} minutes. ` : ''}Brisk walking, cycling or rowing all count. You should be able to talk but not sing.</p>
+    <div class="row" style="margin:0">${[10, 20, 30].map((m) => `<button class="btn ghost" data-cardio="${m}">+${m} min</button>`).join('')}</div>`;
+  const sets = planner.weeklySets(c.week);
+  $('plan-week').innerHTML = `<h3>My week</h3><p class="hint">${esc(g.why)}</p>
+    ${c.week.map((d, i) => `<details ${i === c.idx ? 'class="now"' : ''}><summary>${esc(d.title)} <span class="opt">${d.minutes} min</span></summary>
+      <ul>${d.items.map((it) => `<li>${esc(it.name)} — ${it.sets} × ${it.lo}–${it.hi}${it.unit === 's' ? ' s' : ''}</li>`).join('')}${d.cardio ? `<li>Cardio — ${d.cardio} min</li>` : ''}</ul></details>`).join('')}
+    <p class="hint" style="margin:12px 0 0"><strong>Sets per muscle each week:</strong> ${Object.entries(sets).map(([m, n]) => `${m} ${Math.round(n)}`).join(' · ')}</p>
+    <p class="hint" style="margin:8px 0 0">The big lifts stay the same so you can see progress. Smaller ones change every four weeks.</p>`;
+  $('pf-goal').innerHTML = Object.entries(planner.GOALS).map(([k, v]) => `<option value="${k}">${esc(v.label)}</option>`).join('');
+  $('pf-days').innerHTML = [2, 3, 4, 5, 6].map((n) => `<option>${n}</option>`).join('');
+  $('pf-minutes').innerHTML = [30, 45, 60, 75, 90].map((n) => `<option>${n}</option>`).join('');
+  $('pf-goal').value = p.profile.goal; $('pf-days').value = p.profile.days;
+  $('pf-minutes').value = p.profile.minutes; $('pf-equip').value = p.profile.equip;
+  $('pf-avoid').innerHTML = Object.entries(planner.AVOID).map(([k, l]) =>
+    `<label class="switch"><input type="checkbox" value="${k}" ${p.profile.avoid.includes(k) ? 'checked' : ''}><span>${l}</span></label>`).join('');
+}
+
+function submitPlan(ev) {
+  ev.preventDefault();
+  const db = store.load();
+  db.plan = planner.newPlan({ goal: $('pf-goal').value, days: +$('pf-days').value, minutes: +$('pf-minutes').value,
+    equip: $('pf-equip').value, avoid: [...document.querySelectorAll('#pf-avoid input:checked')].map((x) => x.value) }, today());
+  syncTargets(db.plan); store.save(); renderPlan(); window.scrollTo(0, 0);
+  toast('Your new program is ready');
 }
 
 /* ===================== log ===================== */
 
 function prefillLog(name) {
+  if (location.hash !== '#log') history.pushState(null, '', '#log');   // no second render that would clear the form
   show('log');
   $('lift-name').value = name;
-  $('lift-weight').focus();
+  suggestInLog();
+  $('lift-reps').focus();
+}
+
+function suggestInLog() {
+  const e = CATALOG.find((x) => x.name.toLowerCase() === $('lift-name').value.trim().toLowerCase());
+  $('lift-suggest').textContent = '';
+  if (!e || e.name === 'Other') return;
+  const a = adviceFor(e);
+  $('lift-suggest').textContent = `Suggested: ${loadText(a)}${a.seconds ? '' : `, ${a.target.lo}–${a.target.hi} reps`}. ${a.why}`;
+  if (a.weight != null) { $('lift-weight').value = a.weight; $('lift-unit').value = a.unit; }
 }
 
 function renderLog() {
@@ -559,11 +711,14 @@ function submitLift(ev) {
   if (!isFinite(weight) || weight < 0) return bad('Weight does not look right.');
 
   const unit = $('lift-unit').value;
-  store.addLift({ name, weight, reps, sets, unit, note: $('lift-note').value.trim() });
+  const rir = $('lift-rir').value;
+  store.addLift({ name, weight, reps, sets, unit, rir: rir === '' ? null : +rir, note: $('lift-note').value.trim() });
+  const known = CATALOG.find((x) => x.name.toLowerCase() === name.toLowerCase());
+  if (known) markDone(known.id, sets);
   store.setSetting('unit', unit);
   st.className = 'status ok';
   st.textContent = `Added ${name}.`;
-  $('lift-reps').value = ''; $('lift-note').value = '';
+  $('lift-reps').value = ''; $('lift-note').value = ''; $('lift-rir').value = ''; $('lift-suggest').textContent = '';
   renderLog();
   toast(`Logged ${name}`);
 }
@@ -585,6 +740,9 @@ function renderProgress() {
   $('chart-volume').innerHTML = charts.weeklyBars(
     sums.map((x) => ({ label: `week of ${x.ws}`, short: shortOf(x.ws), value: x.volumeKg })),
     { unit: ' kg' });
+  const now4 = store.postureAverage(0, 28);
+  $('prog-posture').innerHTML = Object.keys(now4).length ? postureBars(now4, store.postureAverage(28, 56))
+    : '<p class="chart-empty">Do a camera set and your posture score appears here.</p>';
   $('chart-score').innerHTML = charts.scoreLine(store.scoreHistory(null, 24));
 
   const labelAny = (id) => {
@@ -615,7 +773,6 @@ function renderSettings() {
   $('set-bw').value = s.bodyweightKg ?? '';
   $('set-voice').checked = s.voice !== false;
   $('set-mirror').checked = s.mirror !== false;
-  $('set-vibrate').checked = s.vibrate !== false;
   $('set-gap').value = Math.round((s.cueGapMs ?? 3200) / 1000);
   $('set-unit').value = s.unit || 'kg';
   $('set-model').innerHTML = Object.entries(MODELS)
@@ -624,6 +781,8 @@ function renderSettings() {
   $('model-hint').textContent = (s.model || 'accurate') === 'accurate'
     ? 'Finds your joints more precisely. Use this unless the camera feels laggy.'
     : 'Lighter on older phones, a little less precise about small angles.';
+  $('science').innerHTML = SCIENCE.map((x) => `<details><summary>${esc(x.topic)} <span class="sure ${x.sure}">${SURE[x.sure]}</span></summary>
+    <p>${esc(x.text)}</p><p class="hint"><strong>Used for:</strong> ${esc(x.used)}${x.link ? ` · <a href="${esc(x.link)}" target="_blank" rel="noopener">Read the source</a>` : ''}</p></details>`).join('');
   $('about-engine').textContent = pose.ready
     ? `Model loaded (${pose.modelKey}), running in ${pose.delegate} mode.`
     : 'The model loads the first time you start the camera.';
@@ -650,10 +809,6 @@ function wireSettings() {
     if ($('set-voice').checked) { coach.unlock(); coach.say('Voice coaching on.'); }
   });
   $('set-mirror').addEventListener('change', () => store.setSetting('mirror', $('set-mirror').checked));
-  $('set-vibrate').addEventListener('change', () => {
-    store.setSetting('vibrate', $('set-vibrate').checked);
-    if ($('set-vibrate').checked) { try { navigator.vibrate?.(120); } catch { /* ignore */ } }
-  });
   $('set-unit').addEventListener('change', () => store.setSetting('unit', $('set-unit').value));
   $('set-model').addEventListener('change', () => {
     store.setSetting('model', $('set-model').value);
@@ -715,6 +870,17 @@ function wire() {
     if (exBtn) return chooseExercise(exBtn.dataset.ex);
     const go = ev.target.closest('[data-goto]');
     if (go) { location.hash = `#${go.dataset.goto}`; return; }
+    const sw = ev.target.closest('[data-swap]');
+    if (sw) { planner.swap(plan(), today(), sw.dataset.swap); store.save(); renderPlan(); return; }
+    const cd = ev.target.closest('[data-cardio]');
+    if (cd) { store.addCardio(+cd.dataset.cardio); renderPlan(); toast('Cardio added'); return; }
+    if (ev.target.closest('#plan-finish')) { planner.finishDay(plan(), today()); store.save(); renderPlan(); toast('Workout finished'); return; }
+    const ri = ev.target.closest('[data-rir]');
+    if (ri) {
+      session.rir = +ri.dataset.rir;
+      for (const b of document.querySelectorAll('[data-rir]')) b.classList.toggle('on', b === ri);
+      return;
+    }
     const f = ev.target.closest('[data-filter]');
     if (f) { session.filter = f.dataset.filter; renderChoose(); return; }
     const del = ev.target.closest('[data-del-lift]');
@@ -744,6 +910,8 @@ function wire() {
   $('result-discard').addEventListener('click', () => { location.hash = '#home'; });
 
   $('lift-form').addEventListener('submit', submitLift);
+  $('lift-name').addEventListener('change', suggestInLog);
+  $('plan-form').addEventListener('submit', submitPlan);
   wireSettings();
 
   document.addEventListener('visibilitychange', () => {

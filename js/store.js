@@ -17,10 +17,11 @@ const DEFAULTS = {
     weeklyDaysTarget: 4,      // "general fitness": days trained per week
     bodyweightKg: null,
     model: 'accurate',
-    vibrate: true,
   },
   sessions: [],  // camera-coached sets
   lifts: [],     // hand-logged weight training
+  cardio: [],    // { date, minutes }
+  plan: null,    // your program, see planner.js
 };
 
 function clone(o) { return JSON.parse(JSON.stringify(o)); }
@@ -40,6 +41,7 @@ export function load() {
       settings: { ...DEFAULTS.settings, ...(parsed.settings || {}) },
       sessions: Array.isArray(parsed.sessions) ? parsed.sessions : [],
       lifts: Array.isArray(parsed.lifts) ? parsed.lifts : [],
+      cardio: Array.isArray(parsed.cardio) ? parsed.cardio : [],
     };
   } catch {
     cache = clone(DEFAULTS);
@@ -76,6 +78,16 @@ export function addLift(l) {
   db.lifts.push(rec);
   save();
   return rec;
+}
+
+export function addCardio(minutes) {
+  load().cardio.push({ ts: Date.now(), date: todayISO(), minutes });
+  save();
+}
+
+export function cardioThisWeek() {
+  const ws = weekStart(todayISO());
+  return load().cardio.filter((c) => weekStart(c.date) === ws).reduce((a, c) => a + c.minutes, 0);
 }
 
 export function removeEntry(kind, id) {
@@ -151,6 +163,7 @@ export function weekSummary(ws) {
     sets += s.sets || 1;
     reps += s.reps || 0;
     holdSec += s.holdSec || 0;
+    if (s.weight) volumeKg += (s.unit === 'lb' ? s.weight * 0.4536 : s.weight) * (s.reps || 0);
     if (typeof s.avgScore === 'number') { scoreSum += s.avgScore; scoreN++; }
   }
   for (const l of db.lifts) {
@@ -189,8 +202,9 @@ export function est1RM(weight, reps) {
 export function personalBests() {
   const db = load();
   const best = new Map();
-  for (const l of db.lifts) {
-    const kg = l.unit === 'lb' ? (l.weight || 0) * 0.4536 : (l.weight || 0);
+  for (const l of [...db.lifts, ...db.sessions]) {
+    if (!l.weight || !l.reps) continue;
+    const kg = l.unit === 'lb' ? l.weight * 0.4536 : l.weight;
     const e = est1RM(kg, l.reps || 0);
     const cur = best.get(l.name);
     if (!cur || e > cur.est) best.set(l.name, { name: l.name, est: e, weight: l.weight, unit: l.unit, reps: l.reps, date: l.date });
@@ -206,6 +220,21 @@ export function faultTally(exerciseId = null) {
     for (const [id, c] of Object.entries(s.faults || {})) t.set(id, (t.get(id) || 0) + c);
   }
   return [...t.entries()].map(([id, count]) => ({ id, count })).sort((a, b) => b.count - a.count);
+}
+
+/* Average posture score per body area over a window of days, e.g. (0, 28) is
+ * the last four weeks and (28, 56) the four before. */
+export function postureAverage(fromDaysAgo, toDaysAgo) {
+  const now = Date.now(), day = 86400000, sums = {};
+  for (const s of load().sessions) {
+    const age = (now - s.ts) / day;
+    if (age < fromDaysAgo || age >= toDaysAgo || !s.posture) continue;
+    for (const [a, v] of Object.entries(s.posture)) {
+      if (v == null) continue;
+      (sums[a] ||= []).push(v);
+    }
+  }
+  return Object.fromEntries(Object.entries(sums).map(([a, v]) => [a, Math.round(v.reduce((x, y) => x + y, 0) / v.length)]));
 }
 
 export function scoreHistory(exerciseId = null, limit = 30) {

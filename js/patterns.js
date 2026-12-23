@@ -7,7 +7,7 @@
  * new set of maths.
  *
  * Each check has a severity:
- *   danger — could hurt you. Red alert, a buzz, and the voice cuts in.
+ *   danger — stop and fix. Red alert, and the voice cuts in.
  *   fault  — the rep was poor. Yellow banner and a spoken cue.
  *   tip    — worth improving. Shown in the set summary, not shouted at you.
  */
@@ -50,7 +50,7 @@ export const PATTERNS = {
       'Go until your hip crease is at least level with the top of your knee.',
       'Drive the floor away and squeeze your glutes at the top.',
     ],
-    rep: { metric: 'hipKneeGap', relative: true, downBelow: 0.72, upAbove: 0.90, downLabel: 'Bottom', upLabel: 'Standing' },
+    rep: { metric: 'hipKneeGap', relative: true, downBelow: 0.70, upAbove: 0.84, downLabel: 'Bottom', upLabel: 'Standing' },
     depth: { metric: 'hipKneeGap', good: 0.1, label: 'Depth (hip vs knee)', lowerIsBetter: true },
     checks: [
       { id: 'depth', when: 'rep', severity: 'fault', penalty: 22,
@@ -69,7 +69,7 @@ export const PATTERNS = {
         test: (m) => m.torsoTilt != null && m.torsoTilt > 58 },
       { id: 'valgus', when: 'frame', severity: 'danger', penalty: 24,
         cue: 'Knees caving in — push them out',
-        fix: 'Your knees are collapsing inward, which is the single most common way people hurt a knee under a bar. Screw your feet into the floor and think about spreading it apart. Drop the weight until you can hold the knees out.',
+        fix: 'Your knees are collapsing inward. In jumping and landing sports this pattern predicts knee injury; under a slow barbell the evidence is thinner, but it is still wasted force. Screw your feet into the floor and think about spreading it apart. Drop the weight until you can hold the knees out.',
         views: ['front', 'back'],
         active: (m) => m.kneeGapRatio != null && m.hipKneeGap != null && m.repRef && m.hipKneeGap < m.repRef * 0.9,
         test: (m) => m.kneeGapRatio < 0.72 },
@@ -79,11 +79,12 @@ export const PATTERNS = {
         views: ['side'],
         active: (m) => m.hipKneeGap != null && m.repRef && m.hipKneeGap < m.repRef * 0.55,
         test: (m) => Math.max(m.heelLiftL ?? 0, m.heelLiftR ?? 0) > 0.14 },
-      { id: 'asym', when: 'rep', severity: 'fault', penalty: 16,
-        cue: 'You are favouring one leg',
-        fix: 'One knee is bending noticeably more than the other, so one leg is taking more of the load. Film yourself from the front, and add some single-leg work to even it out.',
+      { id: 'asym', when: 'frame', severity: 'fault', penalty: 16,
+        cue: 'Your hips are tipping to one side',
+        fix: 'One hip is dropping lower than the other, so one leg is probably taking more of the load. Add some single-leg work to even it out.',
         views: ['front', 'back'],
-        test: (r) => r.max.kneeDiff != null && r.max.kneeDiff > 20 },
+        active: (m) => m.hipTilt != null && m.repRef && m.hipKneeGap < m.repRef * 0.6,
+        test: (m) => m.hipTilt > 12 },
     ],
   },
 
@@ -104,7 +105,7 @@ export const PATTERNS = {
     checks: [
       { id: 'rounding', when: 'frame', severity: 'danger', penalty: 26,
         cue: 'Back is rounding — chest up',
-        fix: 'Your upper back is rounding under load. This is the position that hurts discs. Lighten the bar, set your shoulder blades back before you start, and keep your eyes on a spot on the floor three metres ahead.',
+        fix: 'Your upper back looks rounded under load. Lab studies link repeated bending under load to disc damage; studies of real people are mixed. The careful choice is to keep it flat. Lighten the bar, set your shoulder blades back before you start, and keep your eyes on a spot on the floor three metres ahead.',
         approximate: true,
         active: (m) => m.neck != null && m.hinge != null && m.hinge < 140,
         test: (m) => m.neck < 128 },
@@ -115,7 +116,7 @@ export const PATTERNS = {
         test: (m) => m.knee != null && m.knee < 138 },
       { id: 'bardrift', when: 'frame', severity: 'danger', penalty: 20,
         cue: 'Bar is drifting away — keep it on your legs',
-        fix: 'The bar has come away from your body. Every centimetre out in front multiplies the load on your lower back. Think about dragging the bar down your thighs.',
+        fix: 'The bar has come away from your body. The further the bar is from you, the longer the lever pulling on your lower back. Think about dragging the bar down your thighs.',
         active: (m) => m.barOverMidfoot != null && m.hinge != null && m.hinge < 150,
         test: (m) => m.barOverMidfoot > 0.95 },
       { id: 'depth', when: 'rep', severity: 'fault', penalty: 16,
@@ -172,36 +173,25 @@ export const PATTERNS = {
       'Stay tall — do not lean over the front leg.',
       'Push through the whole front foot, not the toes.',
     ],
-    rep: { metric: 'knee', downBelow: 135, upAbove: 150, downLabel: 'Bottom', upLabel: 'Standing' },
-    depth: { metric: 'knee', good: 95, label: 'Front knee bend' },
+    rep: { metric: 'kneeFront', downBelow: 125, upAbove: 145, downLabel: 'Bottom', upLabel: 'Standing' },
+    depth: { metric: 'kneeFront', good: 95, label: 'Front knee bend' },
     checks: [
       { id: 'depth', when: 'rep', severity: 'fault', penalty: 20,
         cue: 'Deeper — back knee toward the floor',
         fix: 'Short range. Drop until the back knee is a few centimetres off the floor; that is where the front glute actually works.',
-        test: (r) => r.min.knee != null && r.min.knee > 103 },
+        test: (r) => r.min.kneeFront != null && r.min.kneeFront > 103 },
       { id: 'torso', when: 'frame', severity: 'fault', penalty: 16,
         cue: 'Stay tall — stop leaning forward',
         fix: 'You are tipping over the front leg, which shifts the work to your lower back. Keep your chest stacked over your hips.',
         views: ['side'],
-        active: (m) => m.knee != null && m.knee < 135,
+        active: (m) => m.kneeFront != null && m.kneeFront < 135,
         test: (m) => m.torsoTilt != null && m.torsoTilt > 28 },
-      { id: 'overToe', when: 'frame', severity: 'fault', penalty: 14,
-        cue: 'Front knee is running past your toes',
-        fix: 'Take a longer step so the front shin stays closer to vertical. Some knee travel is fine, a lot of it under load is not.',
+      { id: 'overToe', when: 'frame', severity: 'tip', penalty: 6,
+        cue: 'Front knee is well past your toes',
+        fix: 'Some knee travel past the toes is normal and fine. This much loads the knee more and the hip less, so if your knee aches, take a longer step.',
         views: ['side'],
-        active: (m) => m.kneeOverToe != null && m.knee != null && m.knee < 125,
-        test: (m) => m.kneeOverToe > 0.5 },
-      { id: 'wobble', when: 'frame', severity: 'tip', penalty: 10,
-        cue: 'Steady — you are wobbling',
-        fix: 'You are losing balance side to side. Slow the rep down, grip the floor with your front foot, and fix your eyes on one point.',
-        active: (m) => m.shoulderSway != null,
-        test: (m) => m.shoulderSway > 0.32 },
-      { id: 'valgus', when: 'frame', severity: 'danger', penalty: 22,
-        cue: 'Front knee caving in',
-        fix: 'The front knee is falling inward. Push it out in line with your second toe. If you cannot hold it, the weight is too heavy.',
-        views: ['front', 'back'],
-        active: (m) => m.kneeGapRatio != null && m.knee != null && m.knee < 135,
-        test: (m) => m.kneeGapRatio < 0.68 },
+        active: (m) => m.kneePastToe != null && m.kneeFront != null && m.kneeFront < 115,
+        test: (m) => m.kneePastToe > 0.25 },
     ],
   },
 
@@ -222,7 +212,7 @@ export const PATTERNS = {
     checks: [
       { id: 'depth', when: 'rep', severity: 'fault', penalty: 22,
         cue: 'Lower further',
-        fix: 'Half reps. Bring the chest right down to the bottom of your range — that is where the chest gets built.',
+        fix: 'Half reps. Bring the chest right down to the bottom of your range — a fuller range trains more of the muscle.',
         test: (r) => r.min.elbow != null && r.min.elbow > 97 },
       { id: 'lockout', when: 'rep', severity: 'tip', penalty: 10,
         cue: 'Push to straight arms',
@@ -231,21 +221,11 @@ export const PATTERNS = {
       { id: 'sag', when: 'frame', severity: 'fault', penalty: 20,
         cue: 'Hips sagging — squeeze your glutes',
         fix: 'Your hips are dropping, which arches your lower back. Squeeze the glutes and brace the stomach so you move as one plank.',
-        test: (m) => m.hipDev != null && m.hipDev > 0.035 },
+        test: (m) => m.sag != null && m.sag > 14 },
       { id: 'pike', when: 'frame', severity: 'fault', penalty: 16,
         cue: 'Hips too high — bring them in line',
         fix: 'Your hips are riding up, which shortens the rep. Drop them so your body is one straight line.',
-        test: (m) => m.hipDev != null && m.hipDev < -0.035 },
-      { id: 'flare', when: 'frame', severity: 'fault', penalty: 16,
-        cue: 'Tuck your elbows in',
-        fix: 'Your elbows are flaring out near 90 degrees from your body, which is hard on the front of the shoulder. Aim for about 45 degrees.',
-        views: ['front', 'back'],
-        active: (m) => m.armpit != null && m.elbow != null && m.elbow < 130,
-        test: (m) => m.armpit > 78 },
-      { id: 'asym', when: 'rep', severity: 'fault', penalty: 14,
-        cue: 'One arm is pressing harder',
-        fix: 'One elbow is bending noticeably more than the other. Pause at the bottom and press evenly, or switch to dumbbells for a while.',
-        test: (r) => r.max.elbowDiff != null && r.max.elbowDiff > 22 },
+        test: (m) => m.sag != null && m.sag < -25 },
     ],
   },
 
@@ -327,12 +307,8 @@ export const PATTERNS = {
         test: (r) => r.min.elbow != null && r.min.elbow > 100 },
       { id: 'stretch', when: 'rep', severity: 'tip', penalty: 10,
         cue: 'Let the arms straighten at the bottom',
-        fix: 'You are not letting the weight down fully. The stretch at the bottom is where the lats grow.',
+        fix: 'You are not letting the weight down fully. A fuller range trains more of the muscle.',
         test: (r) => r.max.elbow != null && r.max.elbow < 155 },
-      { id: 'asym', when: 'rep', severity: 'fault', penalty: 14,
-        cue: 'One side is pulling harder',
-        fix: 'One elbow is travelling further than the other. Single-arm rows will even this out.',
-        test: (r) => r.max.elbowDiff != null && r.max.elbowDiff > 25 },
     ],
   },
 
@@ -358,7 +334,7 @@ export const PATTERNS = {
       { id: 'bottom', when: 'rep', severity: 'fault', penalty: 16,
         cue: 'Full hang at the bottom',
         fix: 'You are stopping short at the bottom. A full dead hang each rep builds the stretch and keeps the shoulder healthy.',
-        test: (r) => r.max.elbow != null && r.max.elbow < 156 },
+        test: (r) => r.max.elbow != null && r.max.elbow < 148 },
       { id: 'kipping', when: 'frame', severity: 'fault', penalty: 18,
         cue: 'You are swinging — control it',
         fix: 'Your hips are swinging to generate the pull. Squeeze your glutes and point your toes slightly forward to lock your body still.',
@@ -419,19 +395,19 @@ export const PATTERNS = {
       'No swinging. If your body moves, the weight is too heavy.',
       'Squeeze at the top rather than snatching through it.',
     ],
-    rep: { metric: 'handHeight', relative: true, downBelow: 0.30, upAbove: 0.62, downLabel: 'Arms down', upLabel: 'Curled' },
+    rep: { metric: 'handHeight', downBelow: 0.30, upAbove: 0.55, downLabel: 'Arms down', upLabel: 'Curled' },
     depth: { metric: 'elbow', good: 50, label: 'Curl height' },
     checks: [
       { id: 'rom', when: 'rep', severity: 'fault', penalty: 18,
         cue: 'Straighten your arms at the bottom',
-        fix: 'You are only working the top half. Let the arms go fully straight each rep — the stretched position is where the biceps grow.',
+        fix: 'You are only working the top half. Let the arms go fully straight each rep — a fuller range trains more of the muscle.',
         views: ['side'],
-        test: (r) => r.max.elbow != null && r.max.elbow < 152 },
+        test: (r) => r.max.elbow != null && r.max.elbow < 140 },
       { id: 'top', when: 'rep', severity: 'tip', penalty: 12,
         cue: 'Curl higher and squeeze',
         fix: 'Finish the rep with a hard squeeze rather than stopping halfway.',
         views: ['side'],
-        test: (r) => r.min.elbow != null && r.min.elbow > 62 },
+        test: (r) => r.min.elbow != null && r.min.elbow > 80 },
       { id: 'drift', when: 'frame', severity: 'fault', penalty: 16,
         cue: 'Keep your elbows pinned to your sides',
         fix: 'Your elbows are drifting forward, which hands the work to the front of your shoulder. Keep the upper arm vertical and still.',
@@ -446,7 +422,7 @@ export const PATTERNS = {
         cue: 'One arm is doing more',
         fix: 'Your arms are not matching. Lead with the weaker side and let the stronger one match it.',
         views: ['front', 'back'],
-        test: (r) => r.max.elbowDiff != null && r.max.elbowDiff > 25 },
+        test: (r) => r.max.handDiff != null && r.max.handDiff > 0.18 },
     ],
   },
 
@@ -490,10 +466,10 @@ export const PATTERNS = {
     brief: [
       'Lead with the elbows, not the hands.',
       'Stop at shoulder height — going higher just shrugs your traps in.',
-      'Lower slowly; most people get nothing from this exercise because they drop it.',
+      'Lower slowly; do not just drop the weight.',
       'No bouncing from the hips.',
     ],
-    rep: { metric: 'armpit', downBelow: 35, upAbove: 68, downLabel: 'Down', upLabel: 'Raised' },
+    rep: { metric: 'armpit', downBelow: 35, upAbove: 55, downLabel: 'Down', upLabel: 'Raised' },
     depth: { metric: 'armpit', good: 85, label: 'Raise height', higherIsBetter: true },
     checks: [
       { id: 'height', when: 'rep', severity: 'fault', penalty: 18,
@@ -537,11 +513,11 @@ export const PATTERNS = {
       { id: 'sag', when: 'frame', severity: 'danger', penalty: 25,
         cue: 'Hips dropping — squeeze and brace',
         fix: 'Your hips are sinking, which arches and loads your lower back. Squeeze your glutes hard and pull your belly button in. If you cannot hold it, stop the set — a sagging plank does nothing good.',
-        test: (m) => m.hipDev != null && m.hipDev > 0.03 },
+        test: (m) => m.sag != null && m.sag > 9 },
       { id: 'pike', when: 'frame', severity: 'fault', penalty: 20,
         cue: 'Hips too high — lower them into line',
         fix: 'You are peaking at the hips, which is a rest position. Drop them until your body is one straight line.',
-        test: (m) => m.hipDev != null && m.hipDev < -0.03 },
+        test: (m) => m.sag != null && m.sag < -25 },
       { id: 'neck', when: 'frame', severity: 'tip', penalty: 10,
         cue: 'Long neck — look at the floor',
         fix: 'Your head is dropping or craning. Keep your neck in line with your spine and look at a spot just ahead of your hands.',
@@ -568,11 +544,6 @@ export const PATTERNS = {
         fix: 'Your hip has dropped toward the floor, which means the side of your core has given up. Push the floor away and drive the hip up.',
         active: (m) => m.bodyLine != null,
         test: (m) => m.bodyLine < 158 },
-      { id: 'shoulders', when: 'frame', severity: 'tip', penalty: 10,
-        cue: 'Stack your shoulder over your elbow',
-        fix: 'Your supporting shoulder is out of line, which puts the load on the joint rather than the muscle.',
-        active: (m) => m.shoulderTilt != null,
-        test: (m) => m.shoulderTilt > 30 },
     ],
   },
 
@@ -635,5 +606,49 @@ export const PATTERNS = {
     ],
   },
 };
+
+/* Which body regions must be visible before this pattern can be judged. A
+ * shoulder press does not need your feet in the picture; a squat does. */
+const LEGS = ['shoulders', 'hips', 'knees', 'feet'];
+const ARMS = ['shoulders', 'elbows', 'hands', 'hips'];
+const NEEDS = {
+  squat: LEGS, hinge: LEGS, hipthrust: LEGS, lunge: LEGS, plank: LEGS, sideplank: LEGS,
+  olympic: LEGS, carry: LEGS, hpush: ARMS, hpull: [...ARMS, 'knees'],
+  vpush: ARMS.slice(0, 3), vpull: ARMS.slice(0, 3), curl: ARMS, triceps: ARMS, raise: ARMS, rotation: ARMS,
+};
+
+/* Patterns whose rules have been checked against video of real people. The rest
+ * have only been checked against simulated movement, and the app says so. */
+const CHECKED_ON_REAL_VIDEO = new Set(['squat', 'lunge', 'plank', 'curl', 'hpush', 'vpull', 'vpush']);
+
+/* The five parts of the posture score. */
+export const AREAS = {
+  spine: 'Back & trunk',
+  align: 'Knees, feet & joints',
+  range: 'Range of motion',
+  control: 'Control',
+  balance: 'Left–right balance',
+};
+const AREA_OF = {
+  torso: 'spine', rounding: 'spine', leanback: 'spine', sag: 'spine', pike: 'spine', neck: 'spine',
+  upright: 'spine', lean: 'spine', collapse: 'spine',
+  valgus: 'align', heels: 'align', squatting: 'align', shins: 'align', overToe: 'align', flare: 'align',
+  wrists: 'align', drift: 'align', shoulders: 'align',
+  depth: 'range', lockout: 'range', rom: 'range', stretch: 'range', top: 'range', bottom: 'range',
+  height: 'range', toohigh: 'range', extension: 'range',
+  bardrift: 'control', barpath: 'control', heave: 'control', kipping: 'control', swing: 'control', control: 'control',
+  asym: 'balance', level: 'balance', hips: 'balance',
+};
+for (const p of Object.values(PATTERNS)) {
+  p.needs = NEEDS[p.id];
+  p.realVideo = CHECKED_ON_REAL_VIDEO.has(p.id);
+  for (const c of p.checks) {
+    c.area = AREA_OF[c.id] || 'control';
+    // Trunk and swing checks need the hips in shot; body-line checks the feet too.
+    if (['spine', 'control'].includes(c.area)) c.region = ['sag', 'pike'].includes(c.id) ? 'feet' : 'hips';
+  }
+}
+// Under a carry, a dropped shoulder is a balance problem, not a joint one.
+PATTERNS.carry.checks.find((c) => c.id === 'shoulders').area = 'balance';
 
 export const PATTERN_LIST = Object.values(PATTERNS);

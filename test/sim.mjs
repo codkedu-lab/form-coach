@@ -142,7 +142,34 @@ function prone({ elbow = 170, hipSag = 0 }) {
 }
 
 /* ---- play a movement: hold, descend, pause, return, settle ---- */
-function play(an, build, top, bottom, { frames = 30, pause = 5, rest = 26, warm = 30 } = {}) {
+const shrink = (lm) => lm.map((p) => ({ ...p, x: 0.5 + (p.x - 0.5) * 0.8, y: 0.14 + p.y * 0.8 }));
+/* The same figure as a tall phone picture sees it. */
+const portrait = (lm) => shrink(lm).map((p) => ({ ...p, x: 0.5 + (p.x - 0.5) / 0.5625 * 0.9, y: 0.5 + (p.y - 0.5) * 0.9 }));
+
+/* Lying hip thrust: shoulders on a bench, `drop` = how far the hips are lowered. */
+function thrust(drop) {
+  const lm = blank(); const set = (is, x, y) => is.forEach((i, k) => { lm[i] = { x: x + k * 0.01, y, z: 0, visibility: 0.95 }; });
+  set([0, 2, 5, 7, 8], 0.22, 0.52); set([11, 12], 0.30, 0.55); set([13, 14], 0.33, 0.62); set([15, 16], 0.42, 0.6);
+  set([23, 24], 0.47, 0.55 + drop); set([25, 26], 0.64, 0.55); set([27, 28], 0.64, 0.75); set([29, 30], 0.62, 0.77); set([31, 32], 0.70, 0.77);
+  return lm;
+}
+/* Facing the phone with both hands held `off` to one side; `bend` tips the trunk. */
+function hands(off, bend = 0) {
+  const lm = facing({});
+  for (const i of [13, 14]) lm[i].x += off / 2;
+  for (const i of [15, 16, 19, 20]) { lm[i].x = 0.5 + off + (i % 2 ? 0.02 : -0.02); lm[i].y = 0.42; }
+  for (let i = 0; i < 17; i++) lm[i].x += bend;
+  return lm;
+}
+/* Lying on one side, chest to the phone. */
+function lyingSide(drop) {
+  const lm = blank(); const set = (i, x, y) => { lm[i] = { x, y, z: 0, visibility: 0.95 }; };
+  for (const [l, r, x, y] of [[11, 12, 0.3, 0.5], [23, 24, 0.55, 0.58 + drop], [25, 26, 0.7, 0.62], [27, 28, 0.84, 0.66], [29, 30, 0.86, 0.66], [31, 32, 0.86, 0.68]]) { set(l, x, y - 0.08); set(r, x, y + 0.08); }
+  set(0, 0.2, 0.47); set(7, 0.2, 0.44); set(8, 0.2, 0.5); set(13, 0.3, 0.3); set(14, 0.3, 0.7); set(15, 0.3, 0.2); set(16, 0.25, 0.72);
+  return lm;
+}
+
+function play(an, build, top, bottom, { frames = 30, pause = 5, rest = 26, warm = 36, aspect = 1, view = shrink } = {}) {
   const path = [];
   for (let i = 0; i < warm; i++) path.push(top);          // stand still: calibration
   const half = Math.floor(frames / 2);
@@ -152,7 +179,7 @@ function play(an, build, top, bottom, { frames = 30, pause = 5, rest = 26, warm 
   for (let i = 0; i < rest; i++) path.push(top);
   let t = an.lastT || 0;
   const out = [];
-  for (const v of path) { t += 33; out.push(an.update(build(v), 1.0, t)); }
+  for (const v of path) { t += 33; out.push(an.update(view(build(v)), aspect, t)); }
   return out;
 }
 
@@ -260,11 +287,39 @@ check('half pull-up is counted and flagged',
   play(A('Pull-Up'), (v) => facing({ reach: v }), 0.275, 0.215),
   { reps: 1, faults: ['top'] });
 
+console.log('\n=== EVERY OTHER PATTERN: does it count, and stay quiet on a clean rep? ===');
+check('bent-over row', play(A('Pendlay Row'), (v) => side({ knee: 160, hinge: 105, elbow: v }), 172, 75), { reps: 1, faults: [] });
+check('row, heaving with the back', play(A('Pendlay Row'), (v) => side({ knee: 160, hinge: 105 + (172 - v) * 0.4, elbow: v }), 172, 75), { reps: 1, faults: ['heave'] });
+check('triceps pushdown', play(A('Cable Triceps Push-Down'), (v) => side({ knee: 172, tilt: 5, elbow: v }), 85, 172), { reps: 1, faults: [] });
+check('lateral raise', play(A('Dumbbell Lateral Raise'), (v) => facing({ armpit: v }), 8, 90), { reps: 1, faults: [] });
+check('lateral raise, too low', play(A('Dumbbell Lateral Raise'), (v) => facing({ armpit: v }), 8, 64), { reps: 1, faults: ['height'] });
+check('hip thrust', play(A('Barbell Hip Thrust'), thrust, 0, 0.14), { reps: 1, faults: [] });
+check('power clean pull', play(A('Power Clean'), (v) => side({ knee: 160, hinge: v, barAt: 0.5 }), 174, 110), { reps: 1, faults: [] });
+check('lunge', play(A('Dumbbell Split Squat'), (v) => side({ knee: v, tilt: 6 }), 165, 88), { reps: 1, faults: [] });
+{ // rotation swings left and right of centre rather than away and back
+  const an = A('Kettlebell Woodchop'); let t = 0, st;
+  for (let i = 0; i < 36; i++) st = an.update(shrink(hands(0)), 1, t += 33);
+  for (let i = 0; i < 180; i++) st = an.update(shrink(hands(0.2 * Math.sin(-i / 60 * 2 * Math.PI))), 1, t += 33);
+  const ok = st.reps === 3; (ok ? pass++ : fail++); console.log(`${ok ? 'PASS' : 'FAIL'}  rotation counts 3 full swings (${st.reps})`);
+}
+for (const [name, build, want] of [['Suitcase Carry', () => hands(0, 0), []], ['Suitcase Carry', () => hands(0, 0.08), ['lean']],
+  ['Side Plank Hold on Forearm', () => lyingSide(0), []], ['Side Plank Hold on Forearm', () => lyingSide(0.09), ['sag']]]) {
+  const an = A(name); let t = 0, st;
+  for (let i = 0; i < 70; i++) st = an.update(shrink(build()), 1, t += 33);
+  const got = st.activeFaults.map((f) => f.id);
+  const ok = String(got) === String(want) && st.holdMs > 800 && st.guidance?.level !== 'view';
+  (ok ? pass++ : fail++); console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}: expected [${want}], got [${got}]${st.guidance ? ' — ' + st.guidance.text : ''}`);
+}
+
+console.log('\n=== PHONE HELD UPRIGHT (tall picture) ===');
+check('squat from the side', play(A('Back Squat'), (v) => side({ knee: v, tilt: 22 }), 175, 78, { aspect: 0.5625, view: portrait }), { reps: 1, faults: [], view: 'side' });
+check('squat from the front', play(A('Back Squat'), (v) => facing({ sink: v }), 0, 0.21, { aspect: 0.5625, view: portrait }), { reps: 1, faults: [], view: 'front' });
+
 console.log('\n=== HOLDS ===');
 {
   const an = A('Front Plank');
   let t = 0, st;
-  for (let i = 0; i < 90; i++) { t += 33; st = an.update(prone({ elbow: 90 }), 1.0, t); }
+  for (let i = 0; i < 130; i++) { t += 33; st = an.update(prone({ elbow: 90 }), 1.0, t); }
   const ok = st.formScore >= 90 && st.holdMs > 2500;
   (ok ? pass++ : fail++);
   console.log(`${ok ? 'PASS' : 'FAIL'}  good plank scores well (${st.formScore}/100 over ${Math.round(st.holdMs / 1000)}s)`);
