@@ -11,7 +11,7 @@
  *   options.tips    = advice specific to this exercise, shown before the set.
  */
 
-import { PATTERNS } from './patterns.js';
+import { PATTERNS, CAM } from './patterns.js';
 
 const E = [
   /* ---------------- SQUAT ---------------- */
@@ -82,17 +82,17 @@ const E = [
   /* ---------------- VERTICAL PUSH ---------------- */
   ['Shoulder Press', 'vpush'],
   ['Overhead Press', 'vpush'],
-  ['Machine Shoulder Press', 'vpush', { disable: ['leanback', 'barpath'], tips: ['The machine fixes your path, so just chase a full range and even arms.'] }],
-  ['One Arm Dumbbell Shoulder Press', 'vpush', { tips: ['Resist leaning away from the loaded side. Squeeze the opposite glute.'] }],
-  ['Dual Dumbbell Shoulder Press', 'vpush'],
-  ['Dual Dumbbell Seated press', 'vpush', { disable: ['leanback'] }],
-  ['Alternating One Arm Dumbbell Shoulder Press', 'vpush', { disable: ['asym'] }],
-  ['Dumbbell Arnold Press', 'vpush', { tips: ['Rotate the palms as you press. The rotation is the exercise, so do not rush it.'] }],
-  ['Dumbbell Z Press', 'vpush', { disable: ['leanback'], tips: ['Sitting on the floor with no leg drive exposes every bit of back arch. Go light.'] }],
+  ['Machine Shoulder Press', 'vpush', { view: 'front', disable: ['leanback', 'barpath'], tips: ['The machine fixes your path, so just chase a full range and even arms.'] }],
+  ['One Arm Dumbbell Shoulder Press', 'vpush', { view: 'front', tips: ['Resist leaning away from the loaded side. Squeeze the opposite glute.'] }],
+  ['Dual Dumbbell Shoulder Press', 'vpush', { view: 'front' }],
+  ['Dual Dumbbell Seated press', 'vpush', { view: 'front', disable: ['leanback'] }],
+  ['Alternating One Arm Dumbbell Shoulder Press', 'vpush', { view: 'front', disable: ['asym'] }],
+  ['Dumbbell Arnold Press', 'vpush', { view: 'front', tips: ['Rotate the palms as you press. The rotation is the exercise, so do not rush it.'] }],
+  ['Dumbbell Z Press', 'vpush', { view: 'front', disable: ['leanback'], tips: ['Sitting on the floor with no leg drive exposes every bit of back arch. Go light.'] }],
   ['Push Press', 'vpush', { tips: ['Short, vertical dip then drive. The dip is shallow — knees only, chest stays upright.'] }],
-  ['Dumbbell Push Press', 'vpush'],
+  ['Dumbbell Push Press', 'vpush', { view: 'front' }],
   ['Split Jerk', 'vpush', { tips: ['Punch yourself under the bar rather than pressing it up. Front shin vertical in the catch.'] }],
-  ['Single Arm Dumbbell Push Jerk', 'vpush'],
+  ['Single Arm Dumbbell Push Jerk', 'vpush', { view: 'front' }],
   ['Half Kneeling Landmine Press', 'vpush', { disable: ['leanback', 'asym'], tips: ['Squeeze the down-side glute hard; it stops you arching.'] }],
   ['Dumbbell Hammer Curl To Press', 'vpush', { disable: ['depth'] }],
   ['Landmine Press', 'vpush', { disable: ['asym'] }],
@@ -243,6 +243,8 @@ function build() {
     seen.add(key);
     const pattern = patternId ? PATTERNS[patternId] : null;
     if (patternId && !pattern) throw new Error(`Unknown pattern "${patternId}" for ${name}`);
+    const view = opts.view || (pattern ? pattern.camera.best : null);
+    const own = pattern && view === pattern.camera.best;
     out.push({
       id: key.replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, ''),
       name,
@@ -255,7 +257,10 @@ function build() {
       // Moving across the floor is part of these, so changing place says nothing.
       walks: ['carry', 'olympic'].includes(patternId) || /walking|step/i.test(name),
       needs: pattern ? pattern.needs : [],
-      view: opts.view || (pattern ? pattern.camera.best : null),
+      view,                              // the one best place for the camera
+      // Every angle good enough to judge form from.
+      goodViews: !pattern ? [] : own ? [view, ...pattern.camera.same] : view === 'front' ? ['front', 'back'] : [view],
+      camera: !pattern ? null : own ? pattern.camera : { ...CAM[view], ...pattern.camera.alt[view] },
       tips: opts.tips || [],
       note: opts.note || (pattern && pattern.note) || null,
     });
@@ -275,10 +280,9 @@ export function checksFor(entry, view) {
   if (!entry.pattern) return [];
   return entry.pattern.checks.filter((c) => {
     if (entry.disable.has(c.id)) return false;
-    if (c.views && view && !c.views.includes(view)) return false;
-    // How high the arms go only reads from the angle this raise is filmed from.
-    if (['height', 'toohigh'].includes(c.id) && view && (view === 'side') !== (entry.view === 'side')) return false;
-    return true;
+    // From a wrong angle nothing is checked: the app has told you it is not
+    // judging. From a good one, a check may still need one angle in particular.
+    return !view || (entry.goodViews.includes(view) && (!c.views || c.views.includes(view)));
   });
 }
 

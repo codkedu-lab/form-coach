@@ -113,8 +113,9 @@ export class Recorder {
 }
 
 /* Hand the video to the phone. iPhone: the share sheet has "Save Video", which
- * goes to Photos. Android and computers: a download, which the gallery shows.
- * Must be called straight from a tap. */
+ * goes to Photos. Android and computers: a download into the Download
+ * folder, which Gallery and Photos show as an album of that name.
+ * Sharing must be called straight from a tap. */
 export async function saveVideo(file, preferShare) {
   if (preferShare && navigator.canShare?.({ files: [file] })) {
     try { await navigator.share({ files: [file] }); return 'shared'; }

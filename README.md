@@ -15,6 +15,22 @@ leaves the phone.
 - **Posture score** – five parts: back and trunk; knees, feet and joints; range of motion; control; left–right balance. Parts the camera cannot see from that angle are left blank.
 - **Weight log** – for lifts the camera cannot judge.
 
+## Best camera angle
+
+One best angle per movement. From any other angle the app asks you to turn, still counts, and gives no form score.
+
+| Movement | Stand |
+|---|---|
+| Squats, lunges, deadlifts, hinges, hip thrusts | side-on |
+| Bench press, push-ups, dips, rows, planks | side-on |
+| Barbell overhead press, cleans and snatches | side-on |
+| Curls, triceps, front raises | side-on |
+| Dumbbell and machine shoulder press | facing the phone (from behind also works) |
+| Pull-ups, lat pulldowns, side raises, side planks, carries | facing the phone (from behind also works) |
+| Twists | facing the phone |
+
+How it was chosen: 3D recordings of real workouts (MM-Fit) were filmed by a virtual camera every 15 degrees. Example, back squat: from the side the knee angle is off by about 3 degrees and the back angle by 1; from the front by 23 and 27. Squats, push-ups, dumbbell presses, lunges, rows, curls and side raises were measured this way; the others follow from which way the joint bends.
+
 ## How sure is it?
 
 - The science behind each rule, and how strong it is, is in **Settings → The science behind this app** (`js/science.js`).

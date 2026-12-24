@@ -8,7 +8,7 @@
  */
 
 import { Analyzer } from '../js/analyzer.js';
-import { BY_NAME } from '../js/catalog.js';
+import { BY_NAME, COACHED, checksFor } from '../js/catalog.js';
 
 const D = Math.PI / 180;
 const rot = (v, d) => ({ x: v.x * Math.cos(d * D) - v.y * Math.sin(d * D),
@@ -241,11 +241,11 @@ check('standing perfectly still counts nothing',
 
 console.log('\n=== SQUAT, FILMED FROM THE FRONT (knee bend is hidden, depth still works) ===');
 check('deep squat still counts from the front',
-  play(A('Back Squat'), (v) => facing({ sink: v }), 0, 0.21),
+  play(A('Back Squat'), (v) => facing({ sink: v }), 0, 0.21, { warm: 250 }),
   { reps: 1, faults: [], view: 'front' });
-check('knees caving in is caught (front view only)',
-  play(A('Back Squat'), (v) => facing({ sink: v, kneeGap: v > 0.07 ? 0.45 : 1 }), 0, 0.21),
-  { reps: 1, faults: ['valgus'] });
+check('at a wrong angle nothing is said, not even about the knees',
+  play(A('Back Squat'), (v) => facing({ sink: v, kneeGap: v > 0.07 ? 0.45 : 1 }), 0, 0.21, { warm: 250 }),
+  { reps: 1, faults: [] });
 
 console.log('\n=== HINGE / DEADLIFT ===');
 check('clean RDL: shins vertical, flat back, bar on the legs',
@@ -364,7 +364,7 @@ for (const [name, build, want] of [['Suitcase Carry', () => hands(0, 0), []], ['
 
 console.log('\n=== PHONE HELD UPRIGHT (tall picture) ===');
 check('squat from the side', play(A('Back Squat'), (v) => side({ knee: v, tilt: 22 }), 175, 78, { aspect: 0.5625, view: portrait }), { reps: 1, faults: [], view: 'side' });
-check('squat from the front', play(A('Back Squat'), (v) => facing({ sink: v }), 0, 0.21, { aspect: 0.5625, view: portrait }), { reps: 1, faults: [], view: 'front' });
+check('squat from the front', play(A('Back Squat'), (v) => facing({ sink: v }), 0, 0.21, { warm: 250, aspect: 0.5625, view: portrait }), { reps: 1, faults: [], view: 'front' });
 
 console.log('\n=== HOLDS ===');
 {
@@ -402,6 +402,24 @@ console.log('\n=== CAMERA IN THE WRONG PLACE ===');
   const ok = st.guidance && st.guidance.level === 'view';
   (ok ? pass++ : fail++);
   console.log(`${ok ? 'PASS' : 'FAIL'}  standing side-on for a pull-up asks you to turn and face`);
+}
+
+{
+  const say = (label, ok, note = '') => { (ok ? pass++ : fail++); console.log(`${ok ? 'PASS' : 'FAIL'}  ${label} ${note}`); };
+  for (const [from, build] of [['the front', (v) => facing({ sink: v })], ['behind', (v) => facing({ sink: v, back: true })]]) {
+    const an = A('Back Squat'); const st = play(an, build, 0, 0.09, { warm: 250 }).at(-1);   // a shallow squat
+    say(`back squat from ${from}: counted, but no score and no comment`, an.reps === 1 && an.repLog[0].score === null && !an.repLog[0].faults.length && st.formScore === null && st.guidance?.want === 'side', JSON.stringify(an.repLog.map((r) => r.faults.map((f) => f.id))));
+  }
+  { // facing the phone, then turning: it waits for the turn and then starts
+    const an = A('Back Squat'); let t = 0, st; const go = [];
+    for (let i = 0; i < 90; i++) { st = an.update(shrink(facing({})), 1, t += 33); if (st.started) go.push('early'); }
+    for (let i = 0; i < 70; i++) { st = an.update(shrink(side({ knee: 175, tilt: 5 })), 1, t += 33); if (st.started) go.push('after'); }
+    say('waits for you to turn, then says go', String(go) === 'after' && !st.guidance, String(go));
+  }
+  { const an = A('Front Plank'); let t = 0, st; for (let i = 0; i < 330; i++) st = an.update(shrink(facing({})), 1, t += 33);
+    say('a hold at a wrong angle is timed but not scored', st.holdMs > 1000 && st.formScore === null && an.unjudged() >= 1); }
+  const odd = COACHED.filter((e) => !e.goodViews.includes(e.view) || !e.camera?.where || !e.camera?.why || (e.goodViews.includes('side') && e.goodViews.length > 1) || !checksFor(e, e.view).length);
+  say('every movement has one best angle, a reason, and something to check from there', !odd.length, `${COACHED.length} movements ${odd.map((e) => e.name)}`);
 }
 
 console.log(`\n${pass} passed, ${fail} failed\n`);

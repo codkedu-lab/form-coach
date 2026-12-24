@@ -26,7 +26,9 @@ const ok = (label, pass, note = '') => { if (!pass) bad++; console.log(`${pass ?
 
 let r = replay('squat', 'Back Squat');
 ok('squat clip is seen as filmed from the front', r.st.view === 'front', r.st.view);
-ok('squat: the shallow rep (first counted) reads clearly shallower than the deep ones', r.reps[0].depth > 0.12 && r.reps.slice(1).every((x) => x.depth < r.reps[0].depth - 0.1), JSON.stringify(r.reps.map((x) => x.depth)));
+{ const shallow = r.reps.find((x) => Math.abs(x.t - 6400) < 600);
+  ok('squat: the shallow rep (at 6 s) reads clearly shallower than the deep ones', shallow?.depth > 0.12 && r.reps.every((x) => x === shallow || x.depth < shallow.depth - 0.1), JSON.stringify(r.reps.map((x) => x.depth))); }
+ok('squat from the front: reps counted, form not scored, asked to turn', r.reps.length === 7 && r.an.averageScore() === null && r.st.guidance?.want === 'side', String(r.reps.length));
 
 r = replay('lunge', 'Dumbbell Split Squat');
 ok('lunge: all 5 reps counted', r.reps.length === 5, String(r.reps.length));

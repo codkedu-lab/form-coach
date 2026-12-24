@@ -8,10 +8,11 @@
  *
  * Which checks run depends on where the camera is: a camera at your side cannot
  * see your knees caving in, so that check is not applied rather than guessed.
+ * From a wrong angle reps are still counted, but they get no form score.
  */
 
 import { Smoother, Wobble } from './geom.js';
-import { AREAS, CAM } from './patterns.js';
+import { AREAS } from './patterns.js';
 import { Metrics } from './metrics.js';
 import { Grip } from './grip.js';
 import { SetFinder, lookOf } from './sets.js';
@@ -24,6 +25,7 @@ const MIN_FAULT_FRAMES = 3;
 const VIS_THRESHOLD = 0.5;
 const STILL_MS = 900;         // hold still this long and the set begins
 const ARM_ANYWAY_MS = 5000;   // …or it begins anyway after this long in position
+const WRONG_VIEW_MS = 8000;    // at a wrong angle, wait this long for you to turn
 const LOST_MS = 1500;         // out of shot this long and a half-done rep is dropped
 const MIN_RISE = 0.25;        // on a bar: the shoulders must rise this much (torso units)
 const DANGER_CAP = 59;        // a rep with a red warning can never score well
@@ -94,17 +96,17 @@ export class Analyzer {
     if (m.bodySize != null && m.bodySize < 0.07) {
       return { level: 'setup', text: 'You are too far away. Come a couple of steps closer.' };
     }
-    if (want && m.view && m.view !== 'unclear' && m.viewConfidence > 0.7) {
-      const ok = [want, this.pattern.camera.best, ...this.pattern.camera.also].includes(m.view);
-      if (!ok) {
-        const how = want === 'side'
-          ? 'Turn so your side faces the phone.'
-          : want === 'front' ? 'Turn to face the phone.' : 'Turn so your back faces the phone.';
-        return { level: 'view', text: `${how} ${want === this.pattern.camera.best ? this.pattern.camera.why : CAM[want].why}` };
-      }
+    if (m.view !== 'unclear' && m.viewConfidence > 0.7 && !this.canJudge(m.view)) {
+      const how = want === 'side'
+        ? 'Turn so your side faces the phone.'
+        : want === 'front' ? 'Turn to face the phone.' : 'Turn so your back faces the phone.';
+      return { level: 'view', want, text: `${how} ${this.entry.camera.why}` };
     }
     return null;
   }
+
+  /* Can form be judged from this angle? If not, reps are counted and no more. */
+  canJudge(view) { return this.entry.goodViews.includes(view); }
 
   /* lms: raw landmarks. aspect: videoWidth / videoHeight. tMs: milliseconds. */
   update(landmarks, aspect, tMs) {
@@ -156,8 +158,11 @@ export class Analyzer {
       const waited = tMs - this.goodSince;
       const still = waited >= STILL_MS && this.stillX.range() < 0.12 * m.torsoLen
         && this.stillY.range() < 0.12 * m.torsoLen && this.stillH.range() < 0.2;
-      if (still || this.entry.patternId === 'carry') { this.armed = started = true; }
-      else if (waited > ARM_ANYWAY_MS) {
+      // At a wrong angle, give you time to turn before the set begins.
+      const turnFirst = frame?.level === 'view';
+      const angleKnown = m.viewConfidence > 0.7;      // a slow phone needs a moment to see which way you face
+      if ((still && angleKnown && !turnFirst) || this.entry.patternId === 'carry') { this.armed = started = true; }
+      else if (waited > (turnFirst ? WRONG_VIEW_MS : ARM_ANYWAY_MS)) {
         // You never stood still because you were already training. Go back over
         // those seconds so the first reps are not lost.
         this.armed = started = true;
@@ -197,6 +202,8 @@ export class Analyzer {
     const counting = !frame || frame.level === 'view';
     if (counting) {
       this.holdMs += dt;
+    }
+    if (counting && this.canJudge(m.view)) {
       this.holdTotal += dt;
       if (!active.length) this.holdGood += dt;
       const watched = new Set(this.checks(m.view).map((c) => c.area));
@@ -361,8 +368,9 @@ export class Analyzer {
     const rank = { danger: 0, fault: 1, tip: 2 };
     faults.sort((a, b) => rank[a.severity] - rank[b.severity]);
 
-    let score = Math.max(0, 100 - penalty);
-    if (faults.some((f) => f.severity === 'danger')) score = Math.min(score, DANGER_CAP);
+    const judged = this.canJudge(view);
+    let score = judged ? Math.max(0, 100 - penalty) : null;
+    if (judged && faults.some((f) => f.severity === 'danger')) score = Math.min(score, DANGER_CAP);
 
     // The same rep, split by part of the body. An area with no check that works
     // from this camera angle is left out, not given a free 100.
@@ -402,8 +410,14 @@ export class Analyzer {
   }
 
   averageScore() {
-    if (!this.repLog.length) return null;
-    return Math.round(this.repLog.reduce((a, r) => a + r.score, 0) / this.repLog.length);
+    const v = this.repLog.map((r) => r.score).filter((x) => x != null);
+    return v.length ? Math.round(v.reduce((a, b) => a + b, 0) / v.length) : null;
+  }
+
+  /* Reps (or seconds of a hold) done at an angle that form cannot be judged from. */
+  unjudged() {
+    if (this.pattern.type === 'hold') return Math.round((this.holdMs - this.holdTotal) / 1000);
+    return this.repLog.filter((r) => r.score == null).length;
   }
 
   /* The posture report: one score per part of the body, plus what was not

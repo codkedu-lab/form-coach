@@ -39,7 +39,8 @@ export class Grip {
       && m.handHeightL > 0.9 && m.handHeightR > 0.9;
     if (!up) { this.recent = []; return []; }
     this.recent.push({ t, y: m.barY, body: m.bodyY, size: m.torsoLen });
-    while (t - this.recent[0].t > SETTLE_MS * 1.5) this.recent.shift();
+    // Always keep three readings: a slow phone may take longer than this to get them.
+    while (this.recent.length > 3 && t - this.recent[0].t > SETTLE_MS * 1.5) this.recent.shift();
     if (t - this.recent[0].t < SETTLE_MS || this.recent.length < 3) return [];
     const mid = (k) => this.recent.map((r) => r[k]).sort((a, b) => a - b)[this.recent.length >> 1];
     const size = mid('size'), at = mid('y');

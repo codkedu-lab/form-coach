@@ -32,8 +32,12 @@ export const CAM = {
   },
 };
 
-function cam(best, also, where, why) {
-  return { best, also: also || [], where: where || CAM[best].where, why: why || CAM[best].why };
+/* One best angle per movement. `same` lists any other angle that reads just as
+ * well (front and back, for raises and pull-ups). Everything else is a wrong
+ * angle: reps are still counted, but form is not judged. The choice was measured
+ * by filming 3D recordings of real workouts from every side (see README.md). */
+function cam(best, same, where, why, alt) {
+  return { best, same: same || [], where, why, alt: alt || {} };
 }
 
 /* Is one side finishing the movement further than the other? Compares each
@@ -51,9 +55,9 @@ export const PATTERNS = {
   /* ---------------- SQUAT ---------------- */
   squat: {
     id: 'squat', name: 'Squat', group: 'Legs', type: 'rep',
-    camera: cam('side', ['front'],
+    camera: cam('side', [],
       'Stand side-on. Phone at hip height, 2.5–3 m away, head to feet in shot.',
-      'From the side I can see your depth and whether your chest folds forward. Turn and face me instead if you want me to watch your knees caving in.'),
+      'From the side I can measure your depth, your knees and how far your chest folds forward. From the front I would only be guessing.'),
     brief: [
       'Brace as if you are about to be punched in the stomach, then break at the hips and knees together.',
       'Push your knees out over your toes the whole way down.',
@@ -246,9 +250,11 @@ export const PATTERNS = {
   /* ---------------- VERTICAL PUSH ---------------- */
   vpush: {
     id: 'vpush', name: 'Overhead press', group: 'Shoulders', type: 'rep',
-    camera: cam('side', ['front'],
+    camera: cam('side', [],
       'Stand side-on, 2.5–3 m away, with clear space above your head in shot.',
-      'From the side I can see whether you lean back and whether the bar travels straight. From the front I can see whether one arm lags.'),
+      'From the side I can see whether you lean back and whether the bar travels straight.',
+      { front: { where: 'Face the phone. 2.5–3 m away, with clear space above your head in shot.',
+        why: 'With dumbbells your elbows point out to the sides, so I can only measure your arms when you face me.' } }),
     brief: [
       'Squeeze your glutes and brace hard — that is what stops you leaning back.',
       'Bar travels in a straight vertical line; move your head out of the way, not the bar around it.',
@@ -400,9 +406,9 @@ export const PATTERNS = {
   /* ---------------- CURL ---------------- */
   curl: {
     id: 'curl', name: 'Curl', group: 'Arms', type: 'rep',
-    camera: cam('side', ['front'],
-      'Stand side-on, 2.5 m away, head to knees in shot.',
-      'From the side I can measure how far your arm actually straightens. Face me instead and I will check your arms match each other, but the range will be a rough guide.'),
+    camera: cam('side', [],
+      'Stand side-on, 2.5 m away, head to knees in shot. I count and judge the arm nearest the phone.',
+      'From the side I can measure how far your arm really bends and straightens. From the front it points at me and I cannot.'),
     brief: [
       'Elbows pinned at your sides — they should not travel forward.',
       'Straighten the arms fully at the bottom of every rep.',
@@ -443,7 +449,7 @@ export const PATTERNS = {
   /* ---------------- TRICEPS EXTENSION ---------------- */
   triceps: {
     id: 'triceps', name: 'Triceps extension', group: 'Arms', type: 'rep',
-    camera: cam('side', ['front'],
+    camera: cam('side', [],
       'Stand side-on, 2.5 m away, head to hips in shot.',
       'From the side I can see whether your elbows stay still and whether you lean into the weight.'),
     brief: [
@@ -477,7 +483,8 @@ export const PATTERNS = {
     id: 'raise', name: 'Raise / fly', group: 'Shoulders', type: 'rep',
     camera: cam('front', ['back'],
       'Face the phone, 2.5–3 m away, with room to each side of you in shot.',
-      'Raises are judged by how high and how evenly your arms travel, which needs a front or back view.'),
+      'Raises are judged by how high and how evenly your arms travel, which needs a front or back view.',
+      { side: { where: 'Stand side-on, 2.5–3 m away, head to hips in shot.', why: 'Your arms go up in front of you, so I can only measure how high from the side.' } }),
     brief: [
       'Lead with the elbows, not the hands.',
       'Stop at shoulder height — going higher just shrugs your traps in.',
@@ -503,6 +510,7 @@ export const PATTERNS = {
       { id: 'asym', when: 'rep', severity: 'fault', penalty: 14,
         cue: 'One arm is higher than the other',
         fix: 'Your arms are not matching. Watch the lower one and bring it up to meet the other.',
+        views: ['front', 'back'],
         test: (r) => uneven(r, 'armpit', 'max', 20, 25) },
       { id: 'level', when: 'frame', severity: 'tip', penalty: 10,
         cue: 'Keep your shoulders level',

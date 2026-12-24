@@ -75,9 +75,12 @@ Open it from the new icon from now on.
 2. Tap **Finish set**. Your video is on the next screen.
 3. Tap **Save to my phone**.
    - **iPhone:** in the list that opens, tap **Save Video**. It goes to Photos.
-   - **Android:** it goes to Downloads and shows up in your Gallery.
+   - **Android:** it saves by itself, into the **Download** folder. It does not appear among your camera photos. Look here:
+     - Samsung Gallery: **Albums**, then **Download**.
+     - Google Photos: **Collections**, then **On this device**, then **Download**.
+     - Files app: **Downloads**. The name starts with `FormCoach`.
 
-A phone never lets a web app put things in your album without asking, so this last tap is needed.
+A phone never lets a web app write straight into the camera album.
 Videos stop by themselves at 10 minutes.
 
 ---
@@ -93,11 +96,12 @@ The general rule, if you want it:
 
 | Movement | Where to put the phone |
 |---|---|
-| Squats, lunges, deadlifts, rows, presses, bench, push-ups, planks, curls | **Side-on.** It needs to see the bend from the side. |
-| Pull-ups, pulldowns, lateral raises, carries, rotations, side planks | **Facing you.** It needs to see both sides at once. |
+| Squats, lunges, deadlifts, rows, bench, push-ups, planks, curls, triceps, barbell overhead press | **Side-on.** Left or right side, both are fine. |
+| Pull-ups, pulldowns, lateral raises, carries, side planks, dumbbell shoulder press | **Facing the phone.** From behind works too. |
+| Twists | **Facing the phone.** |
 
-Squats also work facing the phone — and from there it can additionally spot
-your knees caving in, which it cannot see from the side.
+Wrong angle? The app shows **Turn side-on** (or **Turn to face the phone**) and says it aloud.
+It still counts your reps, but gives no form score and no comments until you turn.
 
 For all of them:
 

@@ -7,7 +7,7 @@ import { Coach } from './coach.js';
 import { SKELETON } from './geom.js';
 import * as store from './store.js';
 import * as planner from './planner.js';
-import { AREAS, CAM } from './patterns.js';
+import { AREAS } from './patterns.js';
 import { SCIENCE, SURE } from './science.js';
 import * as charts from './charts.js';
 import * as stats from './stats.js';
@@ -19,6 +19,7 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) =>
   ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 const TABS = ['home', 'plan', 'train', 'log', 'progress', 'settings'];
+const TURN = { side: 'Turn side-on', front: 'Turn to face the phone', back: 'Turn your back to the phone' };
 const VIEW_WORD = { side: 'Side-on', front: 'Facing you', back: 'From behind' };
 
 const pose = new PoseEngine();
@@ -234,12 +235,10 @@ function chooseExercise(id, again = false) {
     return;
   }
 
-  const c = e.pattern.camera;
   $('setup-viewname').textContent = e.view === 'side' ? 'Stand side-on' : e.view === 'front' ? 'Face the phone' : 'Turn your back to the phone';
-  const own = e.view === c.best ? c : CAM[e.view];   // some exercises need a different view from the rest of their family
-  $('setup-text').textContent = own.where.replace(/^(Stand side-on|Face the phone|Face away from the phone)\.\s*/, '');
+  $('setup-text').textContent = e.camera.where.replace(/^(Stand side-on|Face the phone|Face away from the phone)\.\s*/, '');
   $('setup-diagram').innerHTML = shotPicture(e.view);
-  $('setup-why').textContent = own.why;
+  $('setup-why').textContent = e.camera.why;
   const notes = [e.note, e.pattern.realVideo ? null : 'This movement was only tested on photos of real people, not video. Expect some wrong calls, and trust your own feeling first.'].filter(Boolean);
   $('setup-note').hidden = !notes.length;
   $('setup-note').innerHTML = `<summary>Good to know</summary>${notes.map((n) => `<p>${esc(n)}</p>`).join('')}`;
@@ -317,7 +316,7 @@ async function startLive() {
   document.querySelector('.stage').classList.toggle(
     'mirror', session.facing === 'user' && store.settings().mirror !== false);
 
-  session.guideSaid = performance.now();
+  session.guideSaid = performance.now(); session.turnSaid = 0; session.wasWrong = false;
   coach.say(`${e.name}. ${e.view === 'side' ? 'Stand side-on' : e.view === 'front' ? 'Face the phone' : 'Turn your back to the phone'}, ${e.fixedBar ? 'then take hold of the bar and hang' : 'and hold still when you are ready'}.`);
   await requestWakeLock();
   loop();
@@ -338,7 +337,9 @@ function releaseWakeLock() {
 function speakGuidance(guidance, now) {
   const text = guidance && !guidance.quiet ? guidance.text.split(/(?<=[.…])\s/)[0] : '';
   if (text !== session.guideText) { session.guideText = text; session.guideSince = now; return; }
-  if (!text || now - session.guideSince < 2000 || now - session.guideSaid < 9000) return;
+  const turn = guidance?.level === 'view';
+  if (!text || now - session.guideSince < 2000 || now - session.guideSaid < (turn && !session.turnSaid ? 5000 : 9000)) return;
+  if (turn && ++session.turnSaid > 3) return;      // said three times: the banner stays, the voice stops nagging
   session.guideSaid = now;
   coach.say(text);
 }
@@ -372,10 +373,26 @@ function loop() {
   chip.classList.toggle('bad', !!wrongView);
 
   const g = $('hud-guidance');
-  if (state.guidance) { g.textContent = state.guidance.text; g.hidden = false; }
-  else g.hidden = true;
+  if (state.guidance) {
+    // At a wrong angle: a picture of how to stand. Once the set is going it moves to
+    // the top, out of the way, and gives up its place to a form warning.
+    const key = `${state.guidance.text}${wrongView}${state.armed}`;
+    if (g.dataset.key !== key) {
+      g.dataset.key = key;
+      if (wrongView) g.innerHTML = `${shotPicture(state.guidance.want)}<div><strong>${esc(TURN[state.guidance.want])}</strong><span>${state.armed ? (e.pattern.type === 'hold' ? 'Timing you, but not judging your form from here.' : 'Counting your reps, but not judging your form from here.') : 'I cannot judge your form from this angle.'}</span></div>`;
+      else g.textContent = state.guidance.text;
+    }
+    g.classList.toggle('turn', !!wrongView);
+    g.classList.toggle('small', !!wrongView && state.armed);
+    g.hidden = !!wrongView && state.armed && state.activeFaults.length > 0;
+  } else g.hidden = true;
+  if (wrongView) session.wasWrong = true;
+  else if (session.wasWrong && e.goodViews.includes(state.view)) { session.wasWrong = false; coach.say('Good. That is the right angle.'); }
   speakGuidance(state.guidance, now);
-  if (state.started) coach.say(e.pattern.type === 'hold' ? 'Go. Hold it there.' : 'Go.', { interrupt: true });
+  if (state.started) {
+    const go = e.pattern.type === 'hold' ? 'Go. Hold it there.' : 'Go.';
+    coach.say(wrongView ? `${go} I will ${e.pattern.type === 'hold' ? 'time you' : 'count'}, but I cannot judge your form from this angle.` : go, { interrupt: true });
+  }
 
   // The live correction: worst problem wins, and a dangerous one shouts.
   const cueEl = $('hud-cue');
@@ -405,7 +422,7 @@ function loop() {
     const r = state.newRep;
     const worst = r.faults[0];
     if (worst && worst.severity !== 'tip') coach.cue(worst.id, worst.cue, { interrupt: worst.severity === 'danger' });
-    else if (r.score >= 85) coach.count(r.index);
+    else if (r.score == null || r.score >= 85) coach.count(r.index);
   }
 }
 
@@ -494,7 +511,9 @@ async function stopRecording() {
   const file = new File([blob], `FormCoach-${name}-${today()}-${stamp}.${/webm/.test(blob.type) ? 'webm' : 'mp4'}`, { type: blob.type });
   dropVideo();
   session.video = { file, url: URL.createObjectURL(blob) }; session.videoSaved = false;
-  if (session.running) toast('Recording stopped. You can save it after the set.');
+  // Android can save it straight away. An iPhone only allows it from a tap.
+  if (!isIOS()) await keepVideo();
+  else if (session.running) toast('Recording stopped. You can save it after the set.');
   showVideo();
 }
 
@@ -508,16 +527,21 @@ function showVideo() {
   box.hidden = !session.video;
   if (!session.video) return;
   const mb = (session.video.file.size / 1e6).toFixed(1);
+  const { file } = session.video;
   box.innerHTML = `<h3>Your video</h3><video controls playsinline preload="metadata" src="${session.video.url}"></video>
-    <button class="btn tinted" id="video-save">Save to my phone · ${mb} MB</button>
-    <p class="hint" id="video-help">${isIOS() ? 'In the list that opens, tap <strong>Save Video</strong>. It goes to Photos.' : 'It is saved in Downloads and shows up in your Gallery.'}</p>`;
+    ${isIOS() ? `<button class="btn tinted" id="video-save">Save to my phone · ${mb} MB</button>
+    <p class="hint" id="video-help">In the list that opens, tap <strong>Save Video</strong>. It goes to Photos.</p>`
+    : `<p class="saved" id="video-help"><strong>Saved in your phone’s Download folder</strong><br>${esc(file.name)}</p>
+    <ul class="where"><li><strong>Samsung Gallery:</strong> Albums, then Download.</li><li><strong>Google Photos:</strong> Collections, then On this device, then Download.</li><li><strong>Files app:</strong> Downloads.</li></ul>
+    ${navigator.canShare?.({ files: [file] }) ? '<button class="btn tinted" id="video-share">Send to Photos or another app</button>' : ''}
+    <button class="btn text" id="video-save">Save it again · ${mb} MB</button>`}`;
 }
 
 async function keepVideo() {
   const how = await saveVideo(session.video.file, isIOS());
   if (how === 'cancelled') return;
   session.videoSaved = true;
-  toast(how === 'shared' ? 'Done. Check your Photos.' : 'Saved to Downloads');
+  toast(how === 'shared' ? 'Done. Check your Photos.' : 'Video saved in your Download folder');
 }
 
 /* Leaving with an unsaved video needs a second tap. */
@@ -588,8 +612,16 @@ function showResult() {
   $('result-quad').hidden = sum.quad == null;
   $('result-quad').innerHTML = sum.quad == null ? '' : quadCard(sum.quad);
 
+  // Say plainly what was not judged, and which way to stand next time.
+  const missed = session.analyzer.unjudged(), total = hold ? sum.holdSec : sum.repLog.length;
+  const noForm = total > 0 && sum.avgScore == null;
+  $('result-angle').hidden = !(noForm || missed > total * 0.2);
+  $('result-angle').innerHTML = `${shotPicture(e.view)}<div><h3>${noForm ? (hold ? 'Timed, but form not judged' : 'Reps counted, but form not judged') : hold ? `${missed} seconds not judged` : `${missed} of ${total} reps not judged`}</h3>
+    <p>${e.view === 'side' ? 'Next time stand side-on to the phone.' : e.view === 'front' ? 'Next time face the phone.' : 'Next time turn your back to the phone.'} ${esc(e.camera.why)}</p></div>`;
+
   // Problem and fix together, worst first, never more than three at once.
   const advice = session.analyzer.coaching();
+  $('result-faults').hidden = noForm && !advice.length;     // never call a set clean that was not judged
   $('result-faults').innerHTML = advice.length
     ? `<h3>Work on this next</h3><div>${advice.slice(0, 3).map((f) =>
         `<div class="fault-item sev-${f.severity}"><div class="fault-top"><strong>${esc(f.cue)}</strong>${f.severity === 'danger' ? '<span class="tag-danger">Stop and fix</span>' : ''}<span class="fault-n">${esc(f.count)}${f.unit || '×'}</span></div>
@@ -597,11 +629,11 @@ function showResult() {
     : !hold && !sum.repLog.length ? '<h3>No full reps seen</h3><p class="hint">Check that your whole body was in the picture. You can still type your reps below.</p>'
     : `<h3>Clean set</h3><p class="hint">${hold ? 'You held the line. Next time add ten seconds, or add weight.' : 'Nothing to fix. Next time add a rep, or add weight.'}</p>`;
 
-  $('result-reps').hidden = hold ? sum.avgScore == null : !sum.repLog.length;
+  $('result-reps').hidden = sum.avgScore == null;
   $('result-reps').innerHTML = hold
     ? `<h3>Hold quality</h3><p class="hint">Good position for ${sum.avgScore}% of the time.</p>`
     : `<h3>Rep by rep</h3><div class="repdots">${sum.repLog.map((r, i) =>
-        `<span class="repdot ${scoreClass(r.score)}" role="img" aria-label="Rep ${i + 1}: ${r.score} of 100">${r.score}</span>`).join('')}</div>`;
+        `<span class="repdot ${r.score == null ? 'none' : scoreClass(r.score)}" role="img" aria-label="Rep ${i + 1}: ${r.score == null ? 'not judged' : `${r.score} of 100`}">${r.score ?? '–'}</span>`).join('')}</div>`;
 
   const check = () => {
     const nothing = hold ? sum.holdSec < 3 : !(parseInt($('result-repcount').value, 10) > 0);
@@ -1156,7 +1188,7 @@ function wire() {
   $('btn-rec').addEventListener('click', () => (recorder.active ? stopRecording() : startRecording()));
   $('rec-auto').addEventListener('change', () => store.setSetting('recordAuto', $('rec-auto').checked));
   $('set-recsound').addEventListener('change', () => store.setSetting('recordSound', $('set-recsound').checked));
-  $('result-video').addEventListener('click', (ev) => { if (ev.target.closest('#video-save')) keepVideo(); });
+  $('result-video').addEventListener('click', (ev) => { if (ev.target.closest('#video-save')) keepVideo(); if (ev.target.closest('#video-share')) saveVideo(session.video.file, true); });
   wireDashboard();
 
   $('lift-form').addEventListener('submit', submitLift);
