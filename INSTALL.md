@@ -75,15 +75,31 @@ Open it from the new icon from now on.
 2. Tap **Finish set**. Your video is on the next screen.
 3. Tap **Save to my phone**.
    - **iPhone:** in the list that opens, tap **Save Video**. It goes to Photos.
-   - **Android:** it saves by itself, into the **Download** folder. It does not appear among your camera photos. Look here:
-     - Samsung Gallery: **Albums**, then **Download**.
-     - Google Photos: **Collections**, then **On this device**, then **Download**.
-     - Files app: **Downloads**. The name starts with `FormCoach`.
+   - **Android:** it saves by itself. The first time it goes to the **Download** folder. Make your album once, below, and every video goes there instead.
 
-A phone never lets a web app write straight into the camera album.
+### Android: make your photo album (once)
+
+1. After a recorded set, tap **Make my album**. (Also in Settings, **Photo album for videos**.)
+2. Your phone's folder page opens. Open **Pictures**. Tap **New folder** and name it `Form Coach`.
+3. Tap **Use this folder**, then **Allow**.
+4. In Gallery or Photos, look under **Albums** for **Form Coach**. A new album can take a minute to appear.
+
+If your phone asks again later, choose **Allow on every visit**. This needs a recent Chrome (version 132 or newer). If the album ever fails, the video goes to Download, and the app tells you.
+
 Videos stop by themselves at 10 minutes.
 
 ---
+
+## Your gym's workout, from a screenshot
+
+1. In your gym's app (WodUp or any other), open today's workout and take a screenshot.
+2. In Form Coach, on **Today**, tap **Choose screenshot**. You can pick several.
+3. Check the list. Switch off what is wrong, add what is missing, tap **Add**.
+4. Tap a movement marked *camera* to be coached. Tap the circle when something is done.
+
+On Android you may also find Form Coach in the phone's **Share** list, straight from the screenshot. It can take a few days to appear there.
+
+The first time needs internet, to fetch the text reader (about 7 MB). The picture is read on your phone and is not kept. Nothing is sent back to your gym's app.
 
 ## Where to stand
 

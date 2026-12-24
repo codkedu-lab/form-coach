@@ -31,6 +31,7 @@
     <div class="card" id="home-install" hidden></div>
     <div class="cols"><div>
     <div class="card" id="home-plan"></div>
+    <div id="home-gym"></div>
     <div class="card week" id="home-rings"></div>
     </div><div>
     <h2 class="sec">Quick start</h2>
@@ -97,6 +98,26 @@
       <h2 class="sec">Be careful with</h2>
       <div class="group" id="pf-avoid"></div>
       <p class="foot">Pain or an injury? See a doctor or physio first. This only leaves out the exercises that load that area most.</p>
+    </form>
+  </dialog>
+
+  <dialog class="sheet" id="sheet-gym" aria-labelledby="sheet-gym-title">
+    <form id="gym-form">
+      <div class="sheet-bar"><button type="button" class="text" data-close>Cancel</button><h2 id="sheet-gym-title" tabindex="-1" autofocus>Gym class</h2><button class="text strong" type="submit" id="gym-save">Add</button></div>
+      <p class="status" id="gym-status" role="status"></p>
+      <div id="gym-body" hidden>
+        <div class="chips wrap" id="gym-classes" hidden></div>
+        <div class="group">
+          <label class="li" for="gym-title"><span>Name</span><input type="text" id="gym-title" autocomplete="off" maxlength="60" placeholder="Gym class"></label>
+          <label class="li" for="gym-date"><span>Day</span><input type="date" id="gym-date"></label>
+        </div>
+        <h2 class="sec">Movements</h2>
+        <div class="group pics" id="gym-list"></div>
+        <div class="group"><div class="li"><input type="text" id="gym-add" list="gym-names" autocomplete="off" placeholder="Something missing?" aria-label="Add a movement"><button type="button" class="text strong" id="gym-add-btn">Add</button></div></div>
+        <datalist id="gym-names"></datalist>
+        <p class="foot" id="gym-unknown" hidden></p>
+        <p class="foot">The picture was read on this phone and is not kept.</p>
+      </div>
     </form>
   </dialog>
 
@@ -268,6 +289,7 @@
       <label class="li" for="set-gap"><span>Seconds between corrections</span><input type="number" id="set-gap" min="1" max="15" step="1"></label>
       <label class="li"><span>Mirror front camera</span><input type="checkbox" class="toggle" id="set-mirror"></label>
       <label class="li"><span>Record sound in videos</span><input type="checkbox" class="toggle" id="set-recsound"></label>
+      <button class="li" id="set-album" hidden><span class="li-main"><b>Photo album for videos</b><small>In Pictures, make a folder “Form Coach”, then tap Use this folder.</small></span><small id="album-name"></small></button>
       <label class="li" for="set-model"><span>Body tracking</span><select id="set-model"></select></label>
     </div>
     <p class="foot"><span id="model-hint"></span> Recording sound uses the microphone, so your phone will ask first.</p>
@@ -297,6 +319,7 @@
     <div class="card">
       <p><strong>This is not medical advice.</strong> A camera cannot see your spine, your joints or your pain. If a movement hurts, stop. New to barbell training? Ask a human coach to watch your first sessions.</p>
       <p class="hint">Body tracking by Google MediaPipe, running on this phone. Works with no internet. <span id="about-engine"></span></p>
+      <p class="hint">Version <span id="about-version"></span></p>
     </div>
     </div></div>
   </section>

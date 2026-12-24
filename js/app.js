@@ -12,6 +12,8 @@ import { SCIENCE, SURE } from './science.js';
 import * as charts from './charts.js';
 import * as stats from './stats.js';
 import { Recorder, saveVideo } from './recorder.js';
+import * as album from './album.js';
+import * as gym from './gym.js';
 import { icon, badge, shotPicture } from './icons.js';
 
 const $ = (id) => document.getElementById(id);
@@ -19,6 +21,7 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) =>
   ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 const TABS = ['home', 'plan', 'train', 'log', 'progress', 'settings'];
+const VERSION = 10;        // same number as in sw.js, shown in Settings
 const TURN = { side: 'Turn side-on', front: 'Turn to face the phone', back: 'Turn your back to the phone' };
 const VIEW_WORD = { side: 'Side-on', front: 'Facing you', back: 'From behind' };
 
@@ -155,6 +158,7 @@ function renderHome() {
       ${more > 0 ? `<div><small>+ ${more} more</small></div>` : ''}</div>`}
     <button class="btn ${c.finished ? 'tinted' : 'primary'}" data-goto="plan">${c.finished ? 'See my program' : begun ? 'Continue' : 'Start workout'}</button>`;
 
+  gym.render();
   $('home-exercises').className = 'group pics';
   $('home-exercises').innerHTML = favourites(4).map((e) => exRow(e)).join('');
   const recent = store.allEntries().slice(0, 4);
@@ -200,23 +204,28 @@ function renderChoose() {
     : `<p class="empty">Nothing matches “${esc(q)}”. You can still log it by hand.</p>`;
 }
 
-function chooseExercise(id, again = false) {
+function chooseExercise(id, again = false, fromGym = null) {
   const e = BY_ID[id];
   if (!e) return;
   // Not location.hash: that would fire a second render and jump back to the list.
   if (!again) history.pushState(null, '', '#train');
   show('train');
   session.entry = e;
+  if (!again) session.gym = fromGym;
 
   $('setup-name').textContent = e.name;
   $('setup-status').textContent = '';
   $('setup-status').className = 'status';
 
   const a = adviceFor(e);
+  const used = session.weight;
   session.weight = a.weight ?? null;
   const goal = a.seconds ? `Hold for ${a.seconds} seconds` : `${a.target.lo}–${a.target.hi} reps${a.target.rir ? `, stop with ${a.target.rir} left in you` : ', as many as you can with good form'}`;
   $('setup-load').hidden = false;
-  $('setup-load').innerHTML = `<h3>${esc(goal)}</h3><p class="hint">${esc(a.why)}</p>${a.seconds || !e.cameraCoached ? '' : weightField('setup-weight', a.weight)}`;
+  if (session.gym) session.weight = again ? used : null;   // a class has its own weights, not my strength advice
+  $('setup-load').innerHTML = session.gym
+    ? `<h3>${esc(session.gym.note || 'Gym class')}</h3><p class="hint">From your gym class. Use the weight your coach gives you.</p>${e.pattern?.type === 'hold' || !e.cameraCoached ? '' : weightField('setup-weight', session.weight)}`
+    : `<h3>${esc(goal)}</h3><p class="hint">${esc(a.why)}</p>${a.seconds || !e.cameraCoached ? '' : weightField('setup-weight', a.weight)}`;
 
   const cam = e.cameraCoached;
   document.querySelector('.shotcard').hidden = false;
@@ -279,6 +288,7 @@ async function startLive() {
   const btn = $('setup-start');
   btn.disabled = true;
   coach.unlock();                       // must happen inside the tap, for iPhone
+  if (store.settings().recordAuto) await album.allow();      // also only allowed from a tap
 
   try {
     st.className = 'status';
@@ -508,11 +518,11 @@ async function stopRecording() {
   const blob = await recorder.stop();
   if (!blob) { toast('The recording came out empty.'); return; }
   const stamp = new Date().toTimeString().slice(0, 5).replace(':', '');
-  const file = new File([blob], `FormCoach-${name}-${today()}-${stamp}.${/webm/.test(blob.type) ? 'webm' : 'mp4'}`, { type: blob.type });
+  const file = new File([blob], `FormCoach-${name}-${today()}-${stamp}${String(new Date().getSeconds()).padStart(2, '0')}.${/webm/.test(blob.type) ? 'webm' : 'mp4'}`, { type: blob.type });
   dropVideo();
   session.video = { file, url: URL.createObjectURL(blob) }; session.videoSaved = false;
   // Android can save it straight away. An iPhone only allows it from a tap.
-  if (!isIOS()) await keepVideo();
+  if (!isIOS()) await keepVideo(true);
   else if (session.running) toast('Recording stopped. You can save it after the set.');
   showVideo();
 }
@@ -531,17 +541,43 @@ function showVideo() {
   box.innerHTML = `<h3>Your video</h3><video controls playsinline preload="metadata" src="${session.video.url}"></video>
     ${isIOS() ? `<button class="btn tinted" id="video-save">Save to my phone · ${mb} MB</button>
     <p class="hint" id="video-help">In the list that opens, tap <strong>Save Video</strong>. It goes to Photos.</p>`
-    : `<p class="saved" id="video-help"><strong>Saved in your phone’s Download folder</strong><br>${esc(file.name)}</p>
-    <ul class="where"><li><strong>Samsung Gallery:</strong> Albums, then Download.</li><li><strong>Google Photos:</strong> Collections, then On this device, then Download.</li><li><strong>Files app:</strong> Downloads.</li></ul>
-    ${navigator.canShare?.({ files: [file] }) ? '<button class="btn tinted" id="video-share">Send to Photos or another app</button>' : ''}
-    <button class="btn text" id="video-save">Save it again · ${mb} MB</button>`}`;
+    : session.video.inAlbum ? `<p class="saved" id="video-help"><strong>Saved in your album “${esc(album.name())}”</strong><br>${esc(file.name)}</p>
+    <p class="hint">Open Gallery or Photos, then Albums. A new album can take a minute to appear.</p>`
+    : `<p class="saved" id="video-help"><strong>Sent to your phone’s Download folder</strong><br>${esc(file.name)}</p>
+    ${album.supported() ? (album.name() ? `<button class="btn primary" id="video-album">Save to my album “${esc(album.name())}”</button>`
+      : `<div class="albumhelp"><h3>Want videos in your photo album?</h3><p class="hint">Do this once. After that it happens by itself.</p>
+    <ol><li>Tap the blue button. Your phone’s folder page opens.</li><li>Open <strong>Pictures</strong>. Tap <strong>New folder</strong> (or ⋮, then New folder) and name it <strong>Form Coach</strong>.</li><li>Tap <strong>Use this folder</strong>, then <strong>Allow</strong>.</li></ol>
+    <button class="btn primary" id="video-album">Make my album</button></div>`)
+      : '<p class="hint">In Gallery or Photos, look under Albums for “Download”.</p>'}
+    ${navigator.canShare?.({ files: [file] }) ? '<button class="btn tinted" id="video-share">Send to another app</button>' : ''}
+    <button class="btn text" id="video-save">Save to Download again · ${mb} MB</button>`}`;
 }
 
-async function keepVideo() {
+async function keepVideo(first = false) {
+  const v = session.video;
+  if (first && album.name() && await album.save(v.file)) {
+    v.inAlbum = session.videoSaved = true;
+    toast(`Video saved in your album “${album.name()}”`);
+    return;
+  }
   const how = await saveVideo(session.video.file, isIOS());
   if (how === 'cancelled') return;
   session.videoSaved = true;
   toast(how === 'shared' ? 'Done. Check your Photos.' : 'Video saved in your Download folder');
+}
+
+/* Choose the album (once) and put this video, if there is one, in it. */
+async function setAlbum(change) {
+  try {
+    if (change || !album.name()) { if (!await album.choose()) return; } else if (!await album.allow()) { toast('Your phone did not allow it. Tap again and choose Allow.'); return; }
+  } catch { toast('Your phone did not open the folder page. Videos stay in Download.'); return; }
+  const v = session.video;
+  if (v) {
+    toast('Saving…');
+    if (await album.save(v.file)) { v.inAlbum = session.videoSaved = true; toast(`Saved in your album “${album.name()}”`); }
+    else { await album.forget(); toast('That folder did not work. Please choose another one.'); }
+    if (session.video === v) showVideo();
+  } else toast(`Videos now go to “${album.name()}”`);
 }
 
 /* Leaving with an unsaved video needs a second tap. */
@@ -654,9 +690,10 @@ function saveSet(again) {
   markDone(session.entry.id, 1);
   toast('Set saved');
   dropVideo();
+  const home = session.gym || !planItem(session.entry.id) ? '#home' : '#plan';
   if (again) chooseExercise(session.entry.id, true);
-  else if (location.hash === '#train') { session.step = 'choose'; history.replaceState(null, '', planItem(session.entry.id) ? '#plan' : '#home'); route(); }
-  else location.hash = planItem(session.entry.id) ? '#plan' : '#home';
+  else if (location.hash === '#train') { session.step = 'choose'; history.replaceState(null, '', home); route(); }
+  else location.hash = home;
 }
 
 /* 8 degrees: the point where a squat became quad-led in the one study that
@@ -703,7 +740,7 @@ function syncTargets(p) {
   store.setSetting('weeklySetsTarget', week.reduce((a, d) => a + d.items.reduce((x, it) => x + it.sets, 0), 0));
 }
 const planItem = (id) => planner.current(plan(), today()).session.items.find((it) => it.id === id);
-function markDone(id, sets) { planner.markDone(plan(), today(), id, sets); store.save(); }
+function markDone(id, sets) { store.tickGym(id); planner.markDone(plan(), today(), id, sets); store.save(); }
 
 function adviceFor(e) {
   const target = planner.targetFor(plan(), today(), e);
@@ -1041,6 +1078,9 @@ function renderSettings() {
     : 'Lighter on older phones, a little less precise about small angles.';
   $('science').innerHTML = SCIENCE.map((x) => `<details class="li-more"><summary><span>${esc(x.topic)}</span><span class="sure ${x.sure}">${SURE[x.sure]}</span></summary>
     <p>${esc(x.text)}</p><p>Used for: ${esc(x.used)}.${x.year ? ` Published ${x.year}.` : ''}${x.link ? ` <a href="${esc(x.link)}" target="_blank" rel="noopener">Read the source</a>` : ''}</p></details>`).join('');
+  $('set-album').hidden = !album.supported() || isIOS();
+  $('album-name').textContent = album.name() || 'Not set';
+  $('about-version').textContent = VERSION;
   $('about-engine').textContent = pose.ready
     ? `Tracking is loaded (${pose.modelKey}, ${pose.delegate}).` : '';
 }
@@ -1057,6 +1097,7 @@ function wireSettings() {
   num('set-sets', 'weeklySetsTarget', 1, 500);
   num('set-days', 'weeklyDaysTarget', 1, 7);
   num('set-gap', 'cueGapMs', 1, 15, (v) => Math.round(v * 1000));
+  $('set-album').addEventListener('click', async () => { await setAlbum(true); renderSettings(); });
   $('set-voice').addEventListener('change', () => {
     store.setSetting('voice', $('set-voice').checked);
     if ($('set-voice').checked) { coach.unlock(); coach.say('Voice coaching on.'); }
@@ -1185,10 +1226,10 @@ function wire() {
   $('result-save').addEventListener('click', () => saveSet(false));
   $('result-again').addEventListener('click', () => saveSet(true));
   $('result-discard').addEventListener('click', () => { if (mayLeave()) { dropVideo(); trainStep('choose'); history.back(); } });
-  $('btn-rec').addEventListener('click', () => (recorder.active ? stopRecording() : startRecording()));
+  $('btn-rec').addEventListener('click', () => { if (recorder.active) stopRecording(); else { album.allow(); startRecording(); } });
   $('rec-auto').addEventListener('change', () => store.setSetting('recordAuto', $('rec-auto').checked));
   $('set-recsound').addEventListener('change', () => store.setSetting('recordSound', $('set-recsound').checked));
-  $('result-video').addEventListener('click', (ev) => { if (ev.target.closest('#video-save')) keepVideo(); if (ev.target.closest('#video-share')) saveVideo(session.video.file, true); });
+  $('result-video').addEventListener('click', (ev) => { if (ev.target.closest('#video-save')) keepVideo(); if (ev.target.closest('#video-album')) setAlbum(); if (ev.target.closest('#video-share')) saveVideo(session.video.file, true); });
   wireDashboard();
 
   $('lift-form').addEventListener('submit', submitLift);
@@ -1203,7 +1244,10 @@ function wire() {
 }
 
 wire();
+gym.wire({ toast, refresh: renderHome, open: (id, item) => (BY_ID[id] ? chooseExercise(id, false, item) : toast('Tick it off by hand')) });
+album.load();
 route();
+gym.takeShared();
 
 if ('serviceWorker' in navigator) {
   let had = !!navigator.serviceWorker.controller;

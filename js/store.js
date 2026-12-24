@@ -24,6 +24,7 @@ const DEFAULTS = {
   cardio: [],    // { date, minutes }
   body: [],      // { date, kg, waist, shoulders, arm }  lengths in cm
   plan: null,    // your program, see planner.js
+  gym: {},       // your gym's class per day: { '2026-12-24': { title, items: [{ name, id, note, done }] } }
 };
 
 function clone(o) { return JSON.parse(JSON.stringify(o)); }
@@ -45,6 +46,7 @@ export function load() {
       lifts: Array.isArray(parsed.lifts) ? parsed.lifts : [],
       cardio: Array.isArray(parsed.cardio) ? parsed.cardio : [],
       body: Array.isArray(parsed.body) ? parsed.body : [],
+      gym: parsed.gym && typeof parsed.gym === 'object' ? parsed.gym : {},
     };
   } catch {
     cache = clone(DEFAULTS);
@@ -82,6 +84,24 @@ export function addLift(l) {
   save();
   return rec;
 }
+
+export function gymOn(date) { return load().gym[date] || null; }
+
+/* Your gym's class for one day, or null to remove it. Old ones are cleared away. */
+export function setGym(date, g) {
+  const db = load();
+  if (g) db.gym[date] = g; else delete db.gym[date];
+  const old = todayISO(new Date(Date.now() - 90 * 864e5));
+  for (const d of Object.keys(db.gym)) if (d < old) delete db.gym[d];
+  save();
+}
+
+/* A set was saved: tick the same movement in today's gym class. */
+export function tickGym(id) {
+  const it = gymOn(todayISO())?.items.find((x) => x.id === id && !x.done);
+  if (it) { it.done = true; save(); }
+}
+const gymDone = (date) => !!gymOn(date)?.items.some((it) => it.done);
 
 export function addCardio(minutes) {
   load().cardio.push({ ts: Date.now(), date: todayISO(), minutes });
@@ -138,7 +158,7 @@ export function setsOn(dateISO) {
   return n;
 }
 
-export function trainedOn(dateISO) { return setsOn(dateISO) > 0; }
+export function trainedOn(dateISO) { return setsOn(dateISO) > 0 || gymDone(dateISO); }
 
 export function weekSummary(ws) {
   const db = load();
@@ -162,6 +182,7 @@ export function weekSummary(ws) {
     const kg = l.unit === 'lb' ? (l.weight || 0) * 0.4536 : (l.weight || 0);
     volumeKg += kg * (l.reps || 0) * (l.sets || 1);
   }
+  for (const d of Object.keys(db.gym)) if (inWeek(d) && gymDone(d)) days.add(d);
   return { ws, days: days.size, sets, reps, volumeKg: Math.round(volumeKg), holdSec,
            avgScore: scoreN ? Math.round(scoreSum / scoreN) : null };
 }

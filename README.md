@@ -8,6 +8,7 @@ leaves the phone.
 ## What it does
 
 - **My program** – built from your main goal, a second goal, muscles to bring up, and your own target (for example deadlift 200 kg by June). Eight goals to choose from.
+- **Gym class** – turns a screenshot of your gym app's workout into a list for today. Read on the phone.
 - **Record** – films the set with skeleton, reps, score and the coach's words, and saves it to your phone.
 - **Results** – strength, sets, weight moved, posture, mistakes and best results, filtered by date, movement, body part or type.
 - **Suggested weight** – for every exercise, with the reason. Good form comes first: flagged reps never earn more weight.
@@ -59,13 +60,15 @@ Plain HTML, CSS and JavaScript, no build step. Change `VERSION` in `sw.js` on ev
 | `js/analyzer.js` | rep counting and scoring |
 | `js/planner.js` | weekly program and weight suggestions |
 | `js/recorder.js` | video recording |
+| `js/album.js` | saves videos in a folder you choose, so they show as an album (Android) |
+| `js/shot.js`, `js/wod.js`, `js/gym.js` | read a screenshot, understand the workout, show it |
 | `js/stats.js`, `js/charts.js` | dashboard |
 | `js/science.js` | sources |
 
 ```bash
-node test/sim.mjs && node test/real.mjs && node test/planner.mjs
+node test/sim.mjs && node test/real.mjs && node test/planner.mjs && node test/wod.mjs
 ```
 
-MIT licence. MediaPipe engine and models: Apache 2.0.
+MIT licence. MediaPipe engine and models: Apache 2.0. Text reader ([Tesseract.js](https://github.com/naptha/tesseract.js) and its English data): Apache 2.0 (`vendor/ocr/LICENSE`).
 
 The typeface is [Inter](https://github.com/rsms/inter), under the SIL Open Font License (`fonts/LICENSE`).

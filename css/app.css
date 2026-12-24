@@ -129,6 +129,15 @@ button.li:active, a.li:active { background: var(--press); }
 .big { font-size: 17px; }
 .opt { color: var(--dim); font-weight: 400; font-size: 14px; }
 
+/* ---------- gym class ---------- */
+#sheet-gym-title { outline: none; }
+.pick { position: relative; display: flex; align-items: center; justify-content: center; cursor: pointer; } .pick input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; font-size: 0; } .pick:focus-within { outline: 3px solid var(--blue); outline-offset: 2px; }
+#home-gym .btn { margin-top: 14px; } #home-gym .sec { margin-top: 20px; } #home-gym .pad.two { display: flex; justify-content: space-between; margin: -4px var(--gut) 12px; } #home-gym .text { font-size: 15px; }
+.tick { width: 30px; height: 30px; margin: 0 14px 0 6px; padding: 0; border-radius: 50%; border: 2px solid var(--faint); background: none; display: grid; place-items: center; flex-shrink: 0; position: relative; } .tick::after { content: ''; position: absolute; inset: -11px; } .tick.on { background: var(--green); border-color: var(--green); color: #fff; } .tick .ico { width: 18px; height: 18px; stroke-width: 3; }
+#gym-form > .status { margin: 4px 20px 14px; } #gym-form.busy > .status { padding: 46px 0 60px; text-align: center; font-size: 19px; } #gym-classes { margin: 0 var(--gut) 14px; } #gym-list .badge { margin-right: 0; }
+#gym-form .li > input[type=text]#gym-add { flex: 1; max-width: none; text-align: left; }
+.albumhelp { margin: 14px 0; } .albumhelp h3 { margin-bottom: 4px; } #result-video .saved { margin-bottom: 12px; } .albumhelp ol { margin: 10px 0 14px; padding-left: 22px; font-size: 16px; } .albumhelp li { margin-bottom: 6px; }
+
 /* ---------- expandable rows ---------- */
 summary { cursor: pointer; list-style: none; } summary::-webkit-details-marker { display: none; }
 summary::after { content: ''; margin-left: auto; width: 8px; height: 8px; border: solid var(--faint); border-width: 0 2.2px 2.2px 0; transform: rotate(45deg); flex-shrink: 0; transition: transform .2s; margin-right: 4px; }

@@ -27,6 +27,7 @@ const E = [
   ['Barbell Back Squat', 'squat'],
   ['Hack Squat', 'squat'],
   ['Overhead Squat', 'squat', { tips: ['The bar must stay over the middle of your foot. If it drifts forward, stop the set.'] }],
+  ['Air Squat', 'squat'],
 
   /* ---------------- LUNGE / SPLIT ---------------- */
   ['Dumbbell Walking Lunges', 'lunge'],
@@ -92,6 +93,7 @@ const E = [
   ['Push Press', 'vpush', { tips: ['Short, vertical dip then drive. The dip is shallow — knees only, chest stays upright.'] }],
   ['Dumbbell Push Press', 'vpush', { view: 'front' }],
   ['Split Jerk', 'vpush', { tips: ['Punch yourself under the bar rather than pressing it up. Front shin vertical in the catch.'] }],
+  ['Push Jerk', 'vpush'],
   ['Single Arm Dumbbell Push Jerk', 'vpush', { view: 'front' }],
   ['Half Kneeling Landmine Press', 'vpush', { disable: ['leanback', 'asym'], tips: ['Squeeze the down-side glute hard; it stops you arching.'] }],
   ['Dumbbell Hammer Curl To Press', 'vpush', { disable: ['depth'] }],
@@ -136,6 +138,9 @@ const E = [
   ['Hang Snatch Pull', 'olympic'],
   ['Clean and Jerk', 'olympic'],
   ['Snatch', 'olympic'],
+  ['Power Snatch', 'olympic'],
+  ['Dumbbell Snatch', 'olympic'],
+  ['Squat Clean', 'olympic'],
   ['Sandbag Clean', 'olympic', { tips: ['An odd object shifts as you lift. Brace harder and expect a slower pull.'] }],
   ['Sandbag Over Shoulder', 'olympic'],
   ['Log Clean', 'olympic'],
@@ -143,6 +148,7 @@ const E = [
   ['Dumbbell Power Clean and Push Press', 'olympic'],
   ['Dumbbell Hang Squat Clean Thruster', 'olympic'],
   ['Barbell Thruster', 'olympic', { tips: ['Full squat then drive straight into the press in one movement. Elbows high out of the hole.'] }],
+  ['Dumbbell Thruster', 'olympic', { tips: ['Full squat then drive straight into the press in one movement. Keep the dumbbells on your shoulders until your legs have finished.'] }],
   ['Devil\u2019s Press', 'olympic'],
   ["Devil's Press", 'olympic'],
   ['Single Arm Dumbbell Devil\u2019s Press', 'olympic'],
