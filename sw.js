@@ -1,11 +1,11 @@
 /* sw.js — makes the app work with no internet.
  * Change VERSION on every release: phones then fetch the new app by themselves.
  * The big model files live in their own cache so an update never re-downloads them. */
-const VERSION = 'formcoach-app-10';
+const VERSION = 'formcoach-app-11';
 const BIG = 'formcoach-models-1';
 const SHELL = ['./', './index.html', './css/app.css', './fonts/inter.woff2', './manifest.json', './icons/coach-192.png', './icons/coach-512.png',
   './vendor/vision_bundle.mjs',
-  ...['app', 'album', 'analyzer', 'catalog', 'charts', 'coach', 'geom', 'grip', 'gym', 'icons', 'metrics', 'onerm', 'patterns', 'planner', 'pose', 'recorder', 'science', 'sets', 'shot', 'stats', 'store', 'wod'].map((f) => `./js/${f}.js`)];
+  ...['app', 'album', 'analyzer', 'catalog', 'charts', 'coach', 'geom', 'grip', 'gym', 'icons', 'muscles', 'metrics', 'onerm', 'patterns', 'planner', 'pose', 'recorder', 'science', 'sets', 'shot', 'stats', 'store', 'wod'].map((f) => `./js/${f}.js`)];
 const isBig = (url) => /\.(task|wasm)$|vision_wasm|vendor\/ocr\//.test(url.pathname);
 
 self.addEventListener('install', (e) => {

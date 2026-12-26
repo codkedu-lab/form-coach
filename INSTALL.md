@@ -69,6 +69,12 @@ Open it from the new icon from now on.
 
 ---
 
+## Which muscle to use
+
+Tap any exercise. **Use these muscles** shows a body: dark blue is the main muscle, light blue helps. Below it is one cue. The voice says it before you start, and again every few reps when your form is good. You can type a muscle in the search box, such as `lats`.
+
+To stop the reminders during a set: Settings, **Muscle reminders**.
+
 ## Record your set
 
 1. Before you start, tick **Record a video of this set**. Or tap **Record** while the camera is on.

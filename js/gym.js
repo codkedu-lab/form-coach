@@ -4,6 +4,7 @@
 import { BY_ID, BY_NAME, ALL_NAMES } from './catalog.js';
 import { readWorkout, movementsIn } from './wod.js';
 import { readPictures } from './shot.js';
+import { musclesFor, list as muscleList } from './muscles.js';
 import { icon, badge } from './icons.js';
 import * as store from './store.js';
 
@@ -11,6 +12,12 @@ const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const CARDIO = /bike|run|row|ski|under|rope|burpee/i;
 const picture = (it) => badge(it.id ? BY_ID[it.id]?.group : BY_NAME[it.name.toLowerCase()]?.group || (CARDIO.test(it.name) ? 'Cardio' : 'Other'));
+
+/* The main muscles. For the ones you tick by hand there is no other page, so the cue is here too. */
+function uses(it) {
+  const m = it.id ? BY_ID[it.id]?.muscles : musclesFor(it.name);
+  return m ? `<small><b class="mu">${esc(muscleList(m.main))}</b>${it.id ? '' : ` · ${esc(m.cue)}`}</small>` : '';
+}
 
 let app = {};            // { toast, open, refresh } from app.js
 let draft = null;        // what was read, before you say it is right
@@ -28,7 +35,7 @@ export function render() {
   el.className = 'gymcard';
   el.innerHTML = `<h2 class="sec">${esc(g.title || 'Gym class')} <span>${left ? `${left} to do` : 'done'}</span></h2>
     <div class="group pics">${g.items.map((it, i) => `<div class="prow ${it.done ? 'done' : ''}">
-      <button class="li" ${it.id ? `data-gym-ex="${i}"` : `data-gym-tick="${i}"`}>${picture(it)}<span class="li-main"><b>${esc(it.name)}</b><small>${esc([it.note, it.id ? 'camera' : ''].filter(Boolean).join(' · ') || 'Tick when done')}</small></span></button>
+      <button class="li" ${it.id ? `data-gym-ex="${i}"` : `data-gym-tick="${i}"`}>${picture(it)}<span class="li-main"><b>${esc(it.name)}</b><small>${esc([it.note, it.id ? 'camera' : ''].filter(Boolean).join(' · ') || 'Tick when done')}</small>${uses(it)}</span></button>
       <button class="tick ${it.done ? 'on' : ''}" data-gym-tick="${i}" aria-pressed="${!!it.done}" aria-label="${esc(it.name)} done">${it.done ? icon('check') : ''}</button></div>`).join('')}</div>
     <div class="pad two"><label class="text pick">New screenshot<input type="file" id="gym-file" accept="image/*" multiple></label><button class="text" id="gym-remove">Remove</button></div>`;
 }

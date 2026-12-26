@@ -10,6 +10,7 @@ const DEFAULTS = {
   v: 1,
   settings: {
     voice: true,
+    muscles: true,            // say and show which muscle to use during the set
     unit: 'kg',
     mirror: true,
     cueGapMs: 3200,

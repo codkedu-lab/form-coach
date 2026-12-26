@@ -12,6 +12,7 @@
  */
 
 import { PATTERNS, CAM } from './patterns.js';
+import { musclesFor } from './muscles.js';
 
 const E = [
   /* ---------------- SQUAT ---------------- */
@@ -257,6 +258,7 @@ function build() {
       patternId: patternId || null,
       pattern,
       cameraCoached: !!pattern,
+      muscles: musclesFor(name, patternId || null),
       group: pattern ? pattern.group : 'Other',
       disable: new Set(opts.disable || []),
       fixedBar: !!opts.fixedBar,         // you hang from a bar that cannot move
@@ -304,6 +306,7 @@ export function search(q) {
       else if (n.startsWith(s)) score = 60;
       else if (n.includes(s)) score = 40;
       else if (words.every((w) => n.includes(w))) score = 25;
+      else if (e.muscles?.main.some((m) => m.toLowerCase().includes(s))) score = 10;   // "lats", "quads"
       else return null;
       if (e.cameraCoached) score += 5;
       return { e, score };

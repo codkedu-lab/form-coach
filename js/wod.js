@@ -41,6 +41,8 @@ const BY_HAND = {
   'Rope Climb': ['legless rope climb'], 'Sled Pull': ['sled drag'], 'Ball Slam': ['slam ball', 'med ball slam'], 'Mountain Climber': [], 'Jumping Jack': [], 'Wall Sit': [], 'Dead Hang': ['bar hang'], 'Broad Jump': [], 'Tyre Flip': ['tire flip'],
 };
 
+export const HAND_NAMES = Object.keys(BY_HAND);
+
 const SHORT = { db: 'dumbbell', dbs: 'dumbbell', kb: 'kettlebell', kbs: 'kettlebell', bb: 'barbell', oh: 'overhead', alt: 'alternating', sa: 'single arm', bss: 'bulgarian split squat', ghd: 'ghd', dus: 'double under', du: 'double under' };
 
 /* "Wall-Ball Shots" → ['wall','ball','shot'], so spelling and plurals do not matter. */

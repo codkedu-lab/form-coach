@@ -14,6 +14,7 @@ import * as stats from './stats.js';
 import { Recorder, saveVideo } from './recorder.js';
 import * as album from './album.js';
 import * as gym from './gym.js';
+import { WHERE, list as muscleList, spoken, bodyPicture, backWarning } from './muscles.js';
 import { icon, badge, shotPicture } from './icons.js';
 
 const $ = (id) => document.getElementById(id);
@@ -21,7 +22,7 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) =>
   ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 const TABS = ['home', 'plan', 'train', 'log', 'progress', 'settings'];
-const VERSION = 10;        // same number as in sw.js, shown in Settings
+const VERSION = 11;        // same number as in sw.js, shown in Settings
 const TURN = { side: 'Turn side-on', front: 'Turn to face the phone', back: 'Turn your back to the phone' };
 const VIEW_WORD = { side: 'Side-on', front: 'Facing you', back: 'From behind' };
 
@@ -171,7 +172,7 @@ const range = (it) => `${it.lo}–${it.hi}${it.unit === 's' ? ' s' : ''}`;
 
 function exRow(e) {
   return `<button class="li exrow" data-ex="${esc(e.id)}">${badge(e.group)}<span class="li-main"><b>${esc(e.name)}</b>
-    <small>${e.cameraCoached ? `Camera: ${esc(VIEW_WORD[e.view].toLowerCase())}` : 'Log by hand'}</small></span>${icon('chevron')}</button>`;
+    <small>${[e.muscles && esc(muscleList(e.muscles.main)), e.cameraCoached ? `<span class="nowrap">film ${esc(VIEW_WORD[e.view].toLowerCase())}</span>` : 'log by hand'].filter(Boolean).join(' · ')}</small></span>${icon('chevron')}</button>`;
 }
 
 const scoreClass = (n) => (n >= 80 ? 'good' : n >= 65 ? 'ok' : 'poor');
@@ -234,6 +235,8 @@ function chooseExercise(id, again = false, fromGym = null) {
   $('setup-tips').open = $('setup-note').open = false;
   $('setup-rec').hidden = !cam || !Recorder.supported();
   $('setup-pattern').textContent = e.group === 'Other' ? '' : e.group;
+  $('setup-muscles').hidden = !e.muscles;
+  $('setup-muscles').innerHTML = e.muscles ? musclesHTML(e.muscles) : '';
   $('setup-brief').innerHTML = briefHTML(e);
   if (!cam) {
     $('setup-viewname').textContent = 'Log this one by hand';
@@ -254,6 +257,15 @@ function chooseExercise(id, again = false, fromGym = null) {
   $('setup-start').textContent = 'Start camera';
   $('rec-auto').checked = !!store.settings().recordAuto;
   trainStep('setup');
+}
+
+/* Which muscles to use: a picture, their names in plain words, and one cue. */
+function musclesHTML(m) {
+  const warn = backWarning(m);
+  return `<h3>Use these muscles</h3><div class="mus">${bodyPicture(m)}<div>
+      ${m.main.map((k) => `<p class="mm"><i class="dot main"></i><b>${esc(k)}</b><small>${esc(WHERE[k])}</small></p>`).join('')}
+      ${m.help.length ? `<p class="mm"><i class="dot help"></i><span>Helping</span><small>${esc(muscleList(m.help))}</small></p>` : ''}</div></div>
+    <p class="mcue">${esc(m.cue)}</p>${warn ? `<p class="hint">${esc(warn)}</p>` : ''}`;
 }
 
 function briefHTML(e) {
@@ -327,7 +339,11 @@ async function startLive() {
     'mirror', session.facing === 'user' && store.settings().mirror !== false);
 
   session.guideSaid = performance.now(); session.turnSaid = 0; session.wasWrong = false;
+  const muscles = store.settings().muscles !== false ? e.muscles : null;
+  session.muscles = muscles; session.lastRepAt = 0; session.remindedAt = -1; session.heldTo = 15;
+  $('hud-muscle').innerHTML = muscles ? `<b>${esc(muscleList(muscles.main))}</b> ${esc(muscles.cue)}` : '';
   coach.say(`${e.name}. ${e.view === 'side' ? 'Stand side-on' : e.view === 'front' ? 'Face the phone' : 'Turn your back to the phone'}, ${e.fixedBar ? 'then take hold of the bar and hang' : 'and hold still when you are ready'}.`);
+  if (muscles) coach.say(spoken(muscles));
   await requestWakeLock();
   loop();
   if (store.settings().recordAuto) startRecording();
@@ -423,16 +439,26 @@ function loop() {
     session.shownCue = '';
   }
 
+  // Between corrections: the muscle to use. A form warning always goes first.
+  $('hud-muscle').hidden = !session.muscles || !cueEl.hidden || !!wrongView;
+
   recorder.frame((ctx, w, h) => paint(ctx, w, h, video, state, shot), {
     name: e.name, date: today(), count: $('hud-count').textContent, countLabel: $('hud-countsub').textContent,
     score: $('hud-score').textContent, cue: state.ok && top ? { text: top.cue, severity: top.severity } : null,
   });
 
+  if (session.muscles && e.pattern.type === 'hold' && !top && state.holdMs >= session.heldTo * 1000) { session.heldTo += 20; coach.say(session.muscles.cue); }
   if (state.newRep) {
     const r = state.newRep;
     const worst = r.faults[0];
     if (worst && worst.severity !== 'tip') coach.cue(worst.id, worst.cue, { interrupt: worst.severity === 'danger' });
-    else if (r.score == null || r.score >= 85) coach.count(r.index);
+    else if (r.score == null || r.score >= 85) {
+      // From rep 3, about every fourth good rep: the number, then the cue. Not on fast reps: no time for it.
+      const slow = session.lastRepAt && now - session.lastRepAt > 2000;
+      if (session.muscles && slow && r.index - session.remindedAt >= 4) { session.remindedAt = r.index; coach.say(`${r.index}. ${session.muscles.cue}`); }
+      else coach.count(r.index);
+    }
+    session.lastRepAt = now;
   }
 }
 
@@ -1066,6 +1092,7 @@ function renderSettings() {
   $('set-sets').value = s.weeklySetsTarget;
   $('set-days').value = s.weeklyDaysTarget;
   $('set-voice').checked = s.voice !== false;
+  $('set-muscles').checked = s.muscles !== false;
   $('set-mirror').checked = s.mirror !== false;
   $('set-recsound').checked = !!s.recordSound;
   $('set-gap').value = Math.round((s.cueGapMs ?? 3200) / 1000);
@@ -1098,6 +1125,7 @@ function wireSettings() {
   num('set-days', 'weeklyDaysTarget', 1, 7);
   num('set-gap', 'cueGapMs', 1, 15, (v) => Math.round(v * 1000));
   $('set-album').addEventListener('click', async () => { await setAlbum(true); renderSettings(); });
+  $('set-muscles').addEventListener('change', () => store.setSetting('muscles', $('set-muscles').checked));
   $('set-voice').addEventListener('change', () => {
     store.setSetting('voice', $('set-voice').checked);
     if ($('set-voice').checked) { coach.unlock(); coach.say('Voice coaching on.'); }
