@@ -422,5 +422,48 @@ console.log('\n=== CAMERA IN THE WRONG PLACE ===');
   say('every movement has one best angle, a reason, and something to check from there', !odd.length, `${COACHED.length} movements ${odd.map((e) => e.name)}`);
 }
 
+console.log('\n=== GETTING READY AND FINISHING IS NOT TRAINING ===');
+{
+  const say = (label, ok, note = '') => { (ok ? pass++ : fail++); console.log(`${ok ? 'PASS' : 'FAIL'}  ${label} ${note}`); };
+  const shift = (lm, dx) => lm.map((p) => ({ ...p, x: p.x + dx }));
+  const mix = (a, b, k) => a.map((p, i) => ({ ...p, x: p.x + (b[i].x - p.x) * k, y: p.y + (b[i].y - p.y) * k }));
+  /* Plays one picture per step at the speed of a phone. Returns every state. */
+  const film = (an, n, at) => { const out = []; let t = an.lastT || 0; for (let i = 0; i < n; i++) out.push(an.update(shrink(at(i / n, i)), 1, t += 66)); return out; };
+  const wave = (k, reps) => (1 - Math.cos(k * reps * 2 * Math.PI)) / 2;
+  const most = (states) => Math.max(...states.map((s) => s.reps));
+  const cues = (states) => [...new Set(states.flatMap((s) => s.activeFaults.map((f) => f.id)))];
+
+  { // raising your arms while walking in, then six raises, then walking off
+    const an = A('Dumbbell Lateral Raise');
+    const before = film(an, 60, (k) => shift(facing({ armpit: 8 + 70 * wave(k, 2) }), -0.35 + 0.35 * k));
+    film(an, 40, () => facing({ armpit: 8 }));
+    film(an, 240, (k) => facing({ armpit: 8 + 82 * wave(k, 6) }));
+    const set = an.reps; film(an, 24, (k) => shift(facing({ armpit: 8 + 70 * wave(k, 1) }), 0.35 * k));   // about half a metre a second
+    say('raises: walking in and out is not counted', most(before) === 0 && set === 6 && an.reps === 6, `${most(before)} / ${set} / ${an.reps}`);
+  }
+  { // lifting the bar out of the rack: a small dip with a step back
+    const an = A('Back Squat'), stand = side({ knee: 175, tilt: 5 });
+    film(an, 45, () => stand);
+    const rack = film(an, 60, (k) => shift(side({ knee: 175 - 25 * wave(Math.min(1, k * 2), 1), tilt: 8 }), k > 0.4 ? 0.12 * (k - 0.4) / 0.6 : 0));
+    film(an, 25, () => shift(stand, 0.12));
+    film(an, 200, (k) => shift(side({ knee: 175 - 97 * wave(k, 5), tilt: 15 }), 0.12));
+    say('squat: ducking under the bar is not a rep', most(rack) === 0 && an.reps === 5, `${most(rack)} / ${an.reps}`);
+  }
+  { // standing with the dumbbells, then bending over
+    const an = A('Dual Dumbbell Bent-Over Row'), up = side({ knee: 172, tilt: 4 }), over = side({ knee: 160, hinge: 95, elbow: 170 });
+    const before = [...film(an, 40, () => up), ...film(an, 20, (k) => mix(up, over, k))];
+    film(an, 30, () => over);
+    const during = film(an, 200, (k) => side({ knee: 160, hinge: 95, elbow: 170 - 95 * wave(k, 5) }));
+    say('row: standing and bending over gives no count and no form comment', most(before) === 0 && !cues(before).length && an.reps === 5, `${most(before)} [${cues(before)}] ${an.reps}`);
+    say('row: tells you to bend over first', before.some((s) => /Bend over/.test(s.guidance?.text)));
+    say('row: the count goes up during the set, not after it', during.some((s) => s.reps === 3), '');
+  }
+  { // hands that will not fit in a narrow picture
+    const an = A('Dumbbell Lateral Raise'); let st;
+    for (let i = 0, t = 0; i < 25; i++) st = an.update(facing({ armpit: 8 }).map((p) => ({ ...p, x: 0.5 + (p.x - 0.5) * 1.5 })), 1 / 1.5, t += 66);
+    say('raise: warns before the set when your hands will leave the picture', st.guidance?.level === 'room', st.guidance?.text);
+  }
+}
+
 console.log(`\n${pass} passed, ${fail} failed\n`);
 process.exit(fail ? 1 : 0);

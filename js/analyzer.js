@@ -16,8 +16,10 @@ import { AREAS } from './patterns.js';
 import { Metrics } from './metrics.js';
 import { Grip } from './grip.js';
 import { SetFinder, lookOf } from './sets.js';
+import { Place } from './place.js';
 import { checksFor } from './catalog.js';
 
+const SURE_REPS = 2;          // so many alike and you have clearly begun
 const IDLE_MS = 900;          // no new high or low for this long = the rep is over
 const KEEP_MS = 12000;        // how much recent movement is kept for judging
 const FAULT_SHARE = 0.25;     // a fault counts if it held for 25% of the rep
@@ -26,8 +28,12 @@ const VIS_THRESHOLD = 0.5;
 const STILL_MS = 900;         // hold still this long and the set begins
 const ARM_ANYWAY_MS = 5000;   // …or it begins anyway after this long in position
 const WRONG_VIEW_MS = 8000;    // at a wrong angle, wait this long for you to turn
+const STEP = 0.15;            // your feet went this far (torso units): that was a step
+const WAITED_MS = 1500;       // stood ready this long: compare reps by where you set off
 const LOST_MS = 1500;         // out of shot this long and a half-done rep is dropped
 const MIN_RISE = 0.25;        // on a bar: the shoulders must rise this much (torso units)
+const LASTING_MS = 300;       // a form warning must hold this long: one bad frame is not a fault
+const RESTING_MS = 5000;      // no movement for this long: between reps nothing is said about form
 const DANGER_CAP = 59;        // a rep with a red warning can never score well
 
 /* What each severity takes off the score of the body area it belongs to. */
@@ -40,6 +46,7 @@ export class Analyzer {
     this.smoother = new Smoother();
     this.metrics = new Metrics();
     this.grip = entry.fixedBar ? new Grip() : null;
+    this.place = new Place(entry);
     this.checkCache = {};
     this.reset();
   }
@@ -51,7 +58,7 @@ export class Analyzer {
     const metric = this.pattern.rep?.metric;
     const joint = ['hipKneeGap', 'kneeFront', 'hinge', 'hipOpen'].includes(metric) ? 'knee' : metric === 'armpit' ? 'armpit' : 'elbow';
     this.set = new SetFinder({ walks: this.entry.walks,
-      legs: joint === 'knee', joint, trust: !!this.grip });   // sorts real reps from the rest
+      legs: joint === 'knee', joint, hands: this.pattern.id === 'hpush' && this.place.anchor?.part === 'body', trust: !!this.grip });   // sorts real reps from the rest
     this.frames = [];            // recent frames, for judging a finished rep
     this.swing = null;           // see countSwings()
     this.lastRep = null;
@@ -64,7 +71,12 @@ export class Analyzer {
     this.lastT = null;
     this.viewSeen = null;
     this.ref = null;             // your own standing/top value, measured live
+    this.tall = [];              // the readings it is taken from
+    this.tallInPlace = false;
+    this.since = {};             // how long each form warning has been true
+    this.settled = false;        // in position, and not on your way somewhere
     this.armed = false;
+    this.sure = false;           // really begun: you stood ready first, or did a few alike
     this.goodSince = null;
     this.stillX = new Wobble(STILL_MS); this.stillY = new Wobble(STILL_MS);
     this.stillH = new Wobble(STILL_MS);
@@ -94,7 +106,8 @@ export class Analyzer {
     }
     // Seen end-on (a push-up from the front) the trunk looks tiny, so go by size overall.
     if (m.bodySize != null && m.bodySize < 0.07) {
-      return { level: 'setup', text: 'You are too far away. Come a couple of steps closer.' };
+      // Often somebody else at the back of the gym, so it is only said after a while.
+      return { level: 'setup', patience: 6000, text: 'You are too far away. Come a couple of steps closer.' };
     }
     if (m.view !== 'unclear' && m.viewConfidence > 0.7 && !this.canJudge(m.view)) {
       const how = want === 'side'
@@ -102,6 +115,20 @@ export class Analyzer {
         : want === 'front' ? 'Turn to face the phone.' : 'Turn so your back faces the phone.';
       return { level: 'view', want, text: `${how} ${this.entry.camera.why}` };
     }
+    return this.room(m);
+  }
+
+  /* Will your hands still be in the picture at the top? Better to say so before the
+   * set than to lose them halfway through every rep. Only advice: it stops nothing. */
+  room(m) {
+    if (this.reps > 0 || !this.place.posed(m)) return null;
+    const say = (text) => ({ level: 'room', text });
+    if (this.pattern.id === 'raise' && this.entry.view !== 'side') {
+      const out = ['L', 'R'].filter((q) => m.reach[q] < -0.02 || m.reach[q] > 1.02);
+      if (out.length === 2) return say('Your hands will leave the picture. Step back, or lay the phone on its side.');
+      if (out.length) return say(`Your ${out[0] === 'L' ? 'left' : 'right'} hand will leave the picture. Step back, or turn the phone a little to that side.`);
+    }
+    if (this.pattern.id === 'vpush' && m.reachUp < -0.02) return say('Your hands will leave the picture at the top. Step back, or tilt the phone up a little.');
     return null;
   }
 
@@ -153,19 +180,36 @@ export class Analyzer {
       if (!was) { started = !this.armed; this.armed = true; }
       this.readings = readings;
     } else if (!this.armed) {
+      // Standing with the dumbbells before a row, or sitting on the bench before a
+      // press: still, but not in position. Say what is missing instead of "Go".
+      if (!this.place.posed(m)) {
+        this.goodSince = null; this.stillX.reset(); this.stillY.reset(); this.stillH.reset();
+        this.waiting = [];
+        return this.out({ ok: false, lms, metrics: m, guidance: { level: 'setup', text: this.place.posture.say } });
+      }
       this.goodSince ??= tMs;
       this.stillX.push(m.bodyX, tMs); this.stillY.push(m.bodyY, tMs); this.stillH.push(m.handHeight, tMs);
       const waited = tMs - this.goodSince;
-      const still = waited >= STILL_MS && this.stillX.range() < 0.12 * m.torsoLen
-        && this.stillY.range() < 0.12 * m.torsoLen && this.stillH.range() < 0.2;
+      // Bent over with your shoulders still: that alone says you are ready.
+      const still = waited >= STILL_MS && (this.isStill(m)
+        || (this.place.posture?.front && this.stillX.range() < 0.2 * m.torsoLen && this.stillY.range() < 0.2 * m.torsoLen));
       // At a wrong angle, give you time to turn before the set begins.
       const turnFirst = frame?.level === 'view';
       const angleKnown = m.viewConfidence > 0.7;      // a slow phone needs a moment to see which way you face
-      if ((still && angleKnown && !turnFirst) || this.entry.patternId === 'carry') { this.armed = started = true; }
+      if ((still && angleKnown && !turnFirst) || this.entry.patternId === 'carry') { 
+        this.armed = started = this.sure = true;
+        if (this.place.posture?.front && this.pattern.type !== 'hold') for (const w of this.waiting) this.updateReps(w.m, w.t);
+      }
       else if (waited > (turnFirst ? WRONG_VIEW_MS : ARM_ANYWAY_MS)) {
         // You never stood still because you were already training. Go back over
         // those seconds so the first reps are not lost.
-        this.armed = started = true;
+        this.armed = !this.waiting.length || this.pattern.type === 'hold' || this.place.settled(this.waiting, tMs);
+        started = this.armed && (turnFirst || this.pattern.type === 'hold');
+        if (!this.armed) {        // still walking about: keep waiting
+          this.waiting.push({ m, t: tMs });
+          if (this.waiting.length > 400) this.waiting.shift();
+          return this.out({ ok: false, lms, metrics: m, guidance: frame || { level: 'setup', text: 'Get into position and hold still for a second…' } });
+        }
         if (this.pattern.type !== 'hold') for (const w of this.waiting) this.updateReps(w.m, w.t);
       } else {
         this.waiting.push({ m, t: tMs });
@@ -177,9 +221,20 @@ export class Analyzer {
     if (this.pattern.type === 'hold') {
       return { ...this.updateHold(m, this.frameFaults(m), dt, lms, frame), started };
     }
+    if (!this.sure) {
+      this.stillX.push(m.bodyX, tMs); this.stillY.push(m.bodyY, tMs); this.stillH.push(m.handHeight, tMs);
+      if (this.set.reps.length > SURE_REPS) this.sure = true;
+      else if (this.isStill(m) && this.place.posed(m)) this.sure = started = true;
+    }
     const { active, newRep } = this.updateReps(m, tMs);
-    return this.out({ ok: true, metrics: m, lms, activeFaults: active, newRep, guidance: frame,
+    const posed = this.place.posed(m);
+    return this.out({ ok: true, metrics: m, lms, activeFaults: active, newRep,
+                      guidance: posed ? frame : { level: 'setup', quiet: this.reps > 0, text: this.place.posture.say },
                       formScore: this.averageScore(), started });
+  }
+
+  isStill(m) {
+    return this.stillX.range() < 0.12 * m.torsoLen && this.stillY.range() < 0.12 * m.torsoLen && this.stillH.range() < 0.2;
   }
 
   frameFaults(m) {
@@ -226,18 +281,20 @@ export class Analyzer {
     const cfg = this.pattern.rep;
     const v = m[cfg.metric];
     // Learn this person's own standing height before judging depth against it.
-    if (cfg.relative && v != null && isFinite(v) && (this.ref == null || v > this.ref)) this.ref = v;
+    if (cfg.relative && v != null && isFinite(v)) this.learnTall(v, this.settled);
     m.repRef = this.ref;
 
-    const active = this.frameFaults(m);
+    const wrong = this.frameFaults(m);
     const watched = [], areas = new Set();
     for (const c of this.checks(m.view)) {
       if (c.region && m.seen[c.region] < VIS_THRESHOLD) continue;
       areas.add(c.area);
       if (c.when === 'frame' && (!c.active || c.active(m))) watched.push(c.id);
     }
-    this.frames.push({ t, v, s: this.grip ? this.readings.at(-1)?.v : v, m, watched, areas, bad: active.map((c) => c.id) });
+    this.frames.push({ t, v, s: this.grip ? this.readings.at(-1)?.v : v, m, watched, areas, bad: wrong.map((c) => c.id) });
     while (this.frames.length && t - this.frames[0].t > KEEP_MS) this.frames.shift();
+
+    this.settled = this.place.settled(this.frames, t);
 
     this.justDone = null;
     // The middle of the last three readings: one bad frame must never be a rep.
@@ -257,7 +314,44 @@ export class Analyzer {
         this.swing = { ...s, dir: 0, lo: now, hi: now, loT: t, hiT: t };
       }
     }
+    // Only while you are really at it: not on the way to the rack, not between reps.
+    const busy = this.settled && this.swing?.dir && t - this.swing.extT < RESTING_MS;
+    if (this.open) this.open.counts = this.isRep(this.open, t) && this.set.expects(this.open.start, this.open.t, lookOf(m, this.place.anchor?.part === 'body'));
+    for (const id in this.since) if (!wrong.some((c) => c.id === id)) delete this.since[id];
+    for (const c of wrong) this.since[c.id] ??= t;
+    const active = busy ? wrong.filter((c) => t - this.since[c.id] >= LASTING_MS) : [];
     return { active, newRep: this.justDone };
+  }
+
+  /* Your own standing height: the middle of the highest readings, not the single
+   * highest. One bad frame would otherwise make every rep look unfinished. */
+  learnTall(v, inPlace) {
+    // Walking up to the phone changes how tall you look. In place counts, the rest does not.
+    if (inPlace && !this.tallInPlace) { this.tall = []; this.tallInPlace = true; }
+    if (!inPlace && this.tallInPlace) return;
+    const top = Math.max(v, ...this.tall);
+    this.tall.push(v);
+    this.tall = this.tall.filter((x) => x >= top * 0.85).slice(-150);
+    this.ref = [...this.tall].sort((a, b) => a - b)[this.tall.length >> 1];
+  }
+
+  /* The moment a movement really set off. The turning point itself can be much
+   * earlier, when you were still walking up or sitting down. */
+  setOff(from, fromT, ext, to) {
+    let t = fromT;
+    for (const f of this.frames) if (f.t > t && f.t < to && f.s != null && Math.abs(f.s - from) <= Math.abs(ext - from) * 0.2) t = f.t;
+    return t;
+  }
+
+  /* Can this movement be a rep of the exercise? */
+  isRep(rec, to) {
+    const { share, bend } = this.pattern.rep, swing = Math.abs(this.swing.ext - rec.from);
+    const frames = this.frames.filter((f) => f.t >= rec.setOff && f.t <= to);
+    // Ducking under the bar to lift it out of the rack is a dip, not a squat: a small
+    // movement with nearly straight legs, and the feet step just before it or along with it.
+    if (share && !(swing >= share * this.ref) && !(rec.start.knee < bend)
+      && this.place.travel(this.frames.filter((f) => f.t >= rec.setOff - WAITED_MS && f.t <= to)) > STEP) return false;
+    return this.place.allows(frames);
   }
 
   /* The size of your reps, from the set itself and not from how you got to it. */
@@ -298,14 +392,18 @@ export class Analyzer {
   get minSwing() { return this.grip ? MIN_RISE : this.pattern.rep.minSwing; }
 
   /* How many reps so far: the finished ones, plus the one you are in. */
-  get reps() { return this.set.reps.length + (this.open?.counts ? 1 : 0); }
+  get reps() {
+    const n = this.set.reps.length + (this.open?.counts ? 1 : 0);
+    // Never stood ready? Then one or two movements may still be you getting set.
+    return this.sure || this.grip || n > SURE_REPS ? n : 0;
+  }
   get repLog() { return this.set.reps; }
 
   /* The body position at a moment that has just passed. */
   lookAt(t) {
     let best = this.frames[this.frames.length - 1];
     for (const f of this.frames) if (Math.abs(f.t - t) < Math.abs(best.t - t)) best = f;
-    return lookOf(best.m);
+    return lookOf(best.m, this.place.anchor?.part === 'body');
   }
 
   /* A new swing has been confirmed, starting from the turning point `from`. */
@@ -316,8 +414,8 @@ export class Analyzer {
     if (s.pivots.length > 3) s.pivots.shift();
     s.dir = dir; s.ext = v; s.extT = t;
     if (dir === this.workDir) {
-      const start = this.lookAt(fromT);
-      this.open = { from, fromT, start, counts: this.set.expects(start, t), prev: s.pivots[s.pivots.length - 2] || null };
+      const setOff = this.setOff(from, fromT, v, t), start = this.lookAt(setOff - fromT > WAITED_MS ? setOff : fromT);
+      this.open = { from, fromT, setOff, start, t, counts: false, prev: s.pivots[s.pivots.length - 2] || null };
     }
   }
 
@@ -334,7 +432,7 @@ export class Analyzer {
       for (const f of this.frames) if (f.t > startT && f.t < rec.fromT && Math.abs(f.s - rec.prev.v) <= near) startT = f.t;
     }
     const fr = this.frames.filter((f) => f.t >= startT && f.t <= Math.max(s.extT, rec.fromT) + 150);
-    if (!fr.length) return;
+    if (!fr.length || !this.isRep(rec, s.extT)) return;
 
     const min = {}, max = {}, watched = {}, bad = {}, areaSeen = {}, views = {};
     for (const f of fr) {
@@ -401,7 +499,7 @@ export class Analyzer {
   }
 
   /* Call when the set ends, so the very last rep is judged too. */
-  finish() { this.judgeOpen(this.lastT); }
+  finish() { this.judgeOpen(this.lastT); this.sure = true; }
 
   /* Average over the set, or null when it could not be seen. */
   quadLean() {
@@ -462,7 +560,7 @@ export class Analyzer {
       formScore: this.pattern.type === 'hold'
         ? (this.holdTotal > 0 ? Math.round((this.holdGood / this.holdTotal) * 100) : null)
         : this.averageScore(),
-      view: this.viewSeen, armed: this.armed, started: false,
+      view: this.viewSeen, armed: this.armed, started: false, settled: this.settled,
       ...o,
     };
   }

@@ -27,3 +27,12 @@ adjusted on the first 10 recordings, but the results on the others were looked a
 The 2 misses are a clip that starts in mid-air and one where the camera itself moves.
 
 Rep counts were compared with the truth. The form warnings were not compared with a coach's opinion.
+
+**Real gym sets with the phone on a tripod (version 12).** 11 sets, 94 reps, two to three minutes each
+with the getting ready and walking off: squat, dumbbell bench press, bent-over row, lateral raise. Reps
+counted by eye. Version 11 ended on the right number in 10 of 11, but during the sets it showed false reps
+(lifting the bar out, picking up weights), lagged behind, and commented on form while the person was still
+getting ready. Version 12 ends right in all 11. The rules were adjusted on these same 11, so expect
+somewhat less on new ones. On MM-Fit the kept-aside recordings (looked at before) gave 205 of 258
+sets exact and 238 within one rep (version 11: 191 and 239). The films are private and not stored here; `sim.mjs` has stick-figure copies
+of what went wrong. Form scores were compared with the pictures by eye, not with a coach's opinion.

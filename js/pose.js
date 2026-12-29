@@ -20,6 +20,14 @@ export const MODELS = {
 };
 const modelURL = (k) => new URL(`../models/${(MODELS[k] || MODELS.accurate).file}`, import.meta.url).href;
 
+/* Some cameras can zoom out further than where they start. In a gym there is
+ * rarely room to step back, so take the widest picture there is. */
+async function zoomOut(stream) {
+  const track = stream.getVideoTracks()[0], zoom = track?.getCapabilities?.().zoom;
+  if (!zoom || !(zoom.min < (track.getSettings?.().zoom ?? 1))) return;
+  try { await track.applyConstraints({ advanced: [{ zoom: zoom.min }] }); } catch { /* it stays as it was */ }
+}
+
 export class PoseEngine {
   constructor() {
     this.landmarker = null;
@@ -69,13 +77,16 @@ export class PoseEngine {
     let stream;
     try {
       stream = await tryGet({
-        video: { facingMode: { ideal: facingMode }, width: { ideal: 1280 }, height: { ideal: 720 } },
+        // 4:3 is the whole camera chip. The usual 16:9 is a slice of it: on an upright
+        // phone that cuts off your sides, so hands and hips drop out of the picture.
+        video: { facingMode: { ideal: facingMode }, width: { ideal: 1280 }, height: { ideal: 960 } },
         audio: false,
       });
     } catch (e) {
       if (e && (e.name === 'NotAllowedError' || e.name === 'SecurityError')) throw e;
       stream = await tryGet({ video: true, audio: false }); // fall back to any camera
     }
+    await zoomOut(stream);
     this.stream = stream;
     videoEl.srcObject = stream;
     videoEl.setAttribute('playsinline', '');   // iPhone: do not take over the screen

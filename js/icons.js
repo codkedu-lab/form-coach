@@ -27,13 +27,20 @@ const GROUPS = {
 };
 export const badge = (group) => { const [c, d] = GROUPS[group] || GROUPS.Other; return `<span class="badge c-${c}">${svg(d)}</span>`; };
 
-/* What your picture should look like: you, head to feet, turned the right way. */
-export function shotPicture(view) {
+/* What your picture should look like: you, turned the right way. `wide` = phone on
+ * its side. `lying`: 'up' = on your back, 'down' = on your hands. */
+export function shotPicture(view, wide = false, lying = '') {
   const person = {
     side: '<circle cx="51" cy="37" r="8.5"/><path d="M59 36.5l3.4 2.4-3.4 1.4z"/><path class="limb" d="M50 53v29M50 82l-1 35h9"/><path class="limb arm" d="M50 57l5 14 9 7"/>',
     front: '<circle cx="50" cy="37" r="8.5"/><path class="limb" d="M50 54v26M40 54h20M44 82l-3 35M56 82l3 35M45 82h10M40 55l-7 24M60 55l7 24"/><circle class="eye" cx="47" cy="36" r="1.3"/><circle class="eye" cx="53" cy="36" r="1.3"/><path class="smile" d="M46.6 40.4q3.4 2.6 6.8 0"/>',
     back: '<circle cx="50" cy="37" r="8.5"/><path class="limb" d="M50 54v26M40 54h20M44 82l-3 35M56 82l3 35M45 82h10M40 55l-7 24M60 55l7 24"/><path class="spine" d="M50 56v22"/>',
   }[view];
+  if (wide) {
+    const put = lying === 'up' ? 'translate(12 112) rotate(-90) scale(.94)' : lying === 'down' ? 'matrix(0 .94 .94 0 12 6)' : 'translate(35 -12) scale(.8)';
+    const body = view === 'front' && !lying ? person.replace('M40 55l-7 24M60 55l7 24', 'M40 54h-26M60 54h26') : person;
+    return `<svg viewBox="0 0 150 100" class="shot" role="img" aria-label="Phone laid on its side">
+      <rect x="3" y="9" width="144" height="82" rx="15" class="phone"/><path class="corner" d="M27 21h-8v8M123 21h8v8M27 79h-8v-8M123 79h8v-8"/><g class="person" transform="${put}">${body}</g></svg>`;
+  }
   return `<svg viewBox="0 0 100 150" class="shot" role="img" aria-label="Your picture should show you ${view === 'side' ? 'from the side' : view === 'front' ? 'from the front' : 'from behind'}, head to feet">
     <rect x="9" y="3" width="82" height="144" rx="15" class="phone"/><path class="floor" d="M21 122h58"/>
     <path class="corner" d="M21 27v-8h8M79 27v-8h-8M21 123v8h8M79 123v8h-8"/><g class="person">${person}</g></svg>`;

@@ -85,8 +85,7 @@ export class Metrics {
     this.elbowPast = { L: [], R: [] };
     this.frontLeg = 'L';
     this.legVotes = 0;
-    this.jerk = { L: 0, R: 0 };
-    this.elbowPast = { L: [], R: [] };
+    this.heelFlat = {};
   }
 
   reset() {
@@ -95,6 +94,8 @@ export class Metrics {
     this.legVotes = 0;
     this.jerk = { L: 0, R: 0 };
     this.elbowPast = { L: [], R: [] };
+    this.heelFlat = {};
+    this.arm = 0;
   }
 
   track(name, value, t, ms = 1600) {
@@ -161,6 +162,12 @@ export class Metrics {
     m.armpitR = angle(H.R, S.R, E.R);
     m.wristL = angle(E.L, W.L, IX.L);
     m.wristR = angle(E.R, W.R, IX.R);
+
+    // A hand or elbow outside the picture is only a guess, so nothing is measured from it.
+    for (const [q, el, wr] of [['L', 13, 15], ['R', 14, 16]]) {
+      if (!inFrame(el)) m[`armpit${q}`] = null;
+      if (!inFrame(el) || !inFrame(wr)) m[`elbow${q}`] = null;
+    }
 
     // --- which side to believe ---
     // Side-on, one arm is hidden and the tracker is guessing at it, so averaging
@@ -250,9 +257,17 @@ export class Metrics {
     m.heelLiftL = (HE.L && T.L) ? (T.L.y - HE.L.y) / torsoLen : null;
     m.heelLiftR = (HE.R && T.R) ? (T.R.y - HE.R.y) / torsoLen : null;
 
-    // Judge the heel against its own lowest point, so lifting shoes or small plates
-    // under the heels are not mistaken for the heel coming up.
-    m.heelRise = Math.max(this.track('heelL', m.heelLiftL, t, 7000) && m.heelLiftL - Math.min(...this.wobbles.heelL.buf.map((x) => x[1])), this.track('heelR', m.heelLiftR, t, 7000) && m.heelLiftR - Math.min(...this.wobbles.heelR.buf.map((x) => x[1])));
+    // Judge the heel against where it was standing up, so lifting shoes or small plates
+    // under the heels are not mistaken for the heel coming up. Only the foot nearest
+    // the phone: the far one is hidden behind it, and the tracker guesses.
+    const near = v(29) + v(31) >= v(30) + v(32) ? 'L' : 'R', lift = m[`heelLift${near}`];
+    this.nearFoot = near === this.nearWas ? (this.nearFoot || 0) + 1 : 0; this.nearWas = near;
+    if (lift != null && m.knee > 155) {
+      const flat = (this.heelFlat[near] ||= []);
+      flat.push(lift); if (flat.length > 40) flat.shift();
+    }
+    const flat = this.heelFlat[near];
+    m.heelRise = lift != null && this.nearFoot >= 3 && flat?.length >= 5 ? lift - [...flat].sort((x, y) => x - y)[flat.length >> 1] : null;
 
     // --- the bar / hands ---
     const hand = sideOn ? W[this.armSide] : wristMid;
@@ -297,9 +312,23 @@ export class Metrics {
     // --- scale, for drawing and for "are you far enough away" ---
     m.torsoLen = torsoLen;
     m.bodySize = Math.max(torsoLen, (shoulderSpan || 0) * 1.3, dist(H[legSide], K[legSide]) || 0);
+    // Where each hand gets to when that arm is held straight out to the side, and overhead.
+    m.reach = {};
+    for (const [q, i] of [['L', 11], ['R', 12]]) {
+      const arm = v(i + 2) >= VIS && v(i + 4) >= VIS ? dist(S[q], E[q]) + dist(E[q], W[q]) : 0;
+      this.arm = Math.max((this.arm || 0) * 0.995, Math.min(arm, 1.5 * torsoLen));
+      m.reach[q] = S[q] && (S[q].x + (S[q].x > shoulderMid.x ? 1 : -1) * this.arm) / aspect;
+    }
+    m.reachUp = shoulderMid ? shoulderMid.y - this.arm : null;
     m.bodyX = shoulderMid ? shoulderMid.x : null;
     m.bodyY = shoulderMid ? shoulderMid.y : null;
     m.feetX = ankleMid ? ankleMid.x : null;
+    m.feetY = ankleMid ? ankleMid.y : null;
+    m.hipY = hipMid ? hipMid.y : null;
+    // Standing tall, from any angle: legs straight and longer than the trunk below it.
+    // Lying with your feet to the phone, the trunk looks short against the shoulders.
+    m.standing = !!(m.torsoTilt != null && m.torsoTilt < 25 && m.knee > 150 && shoulderMid.y < hipMid.y
+      && ankleMid.y - hipMid.y > 1.1 * torsoLen && shoulderSpan < 1.1 * torsoLen);
     m.bodyHeightFrac = (NOSE && ankleMid) ? Math.abs(ankleMid.y - NOSE.y) : null;
 
     return m;

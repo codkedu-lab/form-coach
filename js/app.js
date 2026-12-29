@@ -22,7 +22,12 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) =>
   ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 const TABS = ['home', 'plan', 'train', 'log', 'progress', 'settings'];
-const VERSION = 11;        // same number as in sw.js, shown in Settings
+const VERSION = 12;        // same number as in sw.js, shown in Settings
+/* Phone upright or on its side, you standing or lying: as this exercise needs it. */
+const onItsSide = (e) => /laid on its side/.test(e.camera.where);
+const lying = (e) => (e.patternId === 'plank' || /push-up/i.test(e.name) ? 'down' : e.patternId === 'hipthrust' || (e.patternId === 'hpush' && /press/i.test(e.name)) ? 'up' : '');
+const shotFor = (e) => shotPicture(e.view, onItsSide(e), lying(e));
+const stance = (e) => (e.view === 'front' ? 'Face the phone' : e.view === 'back' ? 'Turn your back to the phone' : lying(e) ? 'Side to the phone' : 'Stand side-on');
 const TURN = { side: 'Turn side-on', front: 'Turn to face the phone', back: 'Turn your back to the phone' };
 const VIEW_WORD = { side: 'Side-on', front: 'Facing you', back: 'From behind' };
 
@@ -247,9 +252,10 @@ function chooseExercise(id, again = false, fromGym = null) {
     return;
   }
 
-  $('setup-viewname').textContent = e.view === 'side' ? 'Stand side-on' : e.view === 'front' ? 'Face the phone' : 'Turn your back to the phone';
+  $('setup-viewname').textContent = stance(e);
   $('setup-text').textContent = e.camera.where.replace(/^(Stand side-on|Face the phone|Face away from the phone)\.\s*/, '');
-  $('setup-diagram').innerHTML = shotPicture(e.view);
+  if (onItsSide(e)) $('setup-text').textContent += ' Screen does not turn? Switch on Auto-rotate.';
+  $('setup-diagram').innerHTML = shotFor(e);
   $('setup-why').textContent = e.camera.why;
   const notes = [e.note, e.pattern.realVideo ? null : 'This movement was only tested on photos of real people, not video. Expect some wrong calls, and trust your own feeling first.'].filter(Boolean);
   $('setup-note').hidden = !notes.length;
@@ -338,11 +344,11 @@ async function startLive() {
   document.querySelector('.stage').classList.toggle(
     'mirror', session.facing === 'user' && store.settings().mirror !== false);
 
-  session.guideSaid = performance.now(); session.turnSaid = 0; session.wasWrong = false;
+  session.guideSaid = performance.now(); session.turnSaid = 0; session.roomSaid = 0; session.wasWrong = false; clearVerdict();
   const muscles = store.settings().muscles !== false ? e.muscles : null;
   session.muscles = muscles; session.lastRepAt = 0; session.remindedAt = -1; session.heldTo = 15;
   $('hud-muscle').innerHTML = muscles ? `<b>${esc(muscleList(muscles.main))}</b> ${esc(muscles.cue)}` : '';
-  coach.say(`${e.name}. ${e.view === 'side' ? 'Stand side-on' : e.view === 'front' ? 'Face the phone' : 'Turn your back to the phone'}, ${e.fixedBar ? 'then take hold of the bar and hang' : 'and hold still when you are ready'}.`);
+  coach.say(`${e.name}. ${stance(e)}, ${e.fixedBar ? 'then take hold of the bar and hang' : 'and hold still when you are ready'}.`);
   if (muscles) coach.say(spoken(muscles));
   await requestWakeLock();
   loop();
@@ -360,14 +366,26 @@ function releaseWakeLock() {
 
 /* You are standing three metres from the screen, so setup advice is spoken too:
  * once it has been true for two seconds, then every nine. */
-function speakGuidance(guidance, now) {
+function speakGuidance(state, now) {
+  // Walking about before or after the set: which way you face means nothing yet.
+  const guidance = state.guidance?.level === 'view' && !state.settled ? null : state.guidance;
   const text = guidance && !guidance.quiet ? guidance.text.split(/(?<=[.…])\s/)[0] : '';
   if (text !== session.guideText) { session.guideText = text; session.guideSince = now; return; }
   const turn = guidance?.level === 'view';
-  if (!text || now - session.guideSince < 2000 || now - session.guideSaid < (turn && !session.turnSaid ? 5000 : 9000)) return;
+  // After the first rep it is usually just you putting the weights down.
+  const patience = guidance?.patience || (state.reps ? 5000 : 2000);
+  if (!text || now - session.guideSince < patience || now - session.guideSaid < (turn && !session.turnSaid ? 5000 : 9000)) return;
   if (turn && ++session.turnSaid > 3) return;      // said three times: the banner stays, the voice stops nagging
+  if (guidance.level === 'room' && ++session.roomSaid > 2) return;
   session.guideSaid = now;
   coach.say(text);
+}
+
+function clearVerdict() {
+  session.verdictTill = 0;
+  $('hud-verdict').textContent = ''; $('hud-verdict').hidden = true;
+  $('hud-count').dataset.rep = '';
+  if (session.entry.pattern.type !== 'hold') $('hud-countsub').textContent = 'reps';
 }
 
 function loop() {
@@ -405,16 +423,16 @@ function loop() {
     const key = `${state.guidance.text}${wrongView}${state.armed}`;
     if (g.dataset.key !== key) {
       g.dataset.key = key;
-      if (wrongView) g.innerHTML = `${shotPicture(state.guidance.want)}<div><strong>${esc(TURN[state.guidance.want])}</strong><span>${state.armed ? (e.pattern.type === 'hold' ? 'Timing you, but not judging your form from here.' : 'Counting your reps, but not judging your form from here.') : 'I cannot judge your form from this angle.'}</span></div>`;
+      if (wrongView) g.innerHTML = `${shotFor(e)}<div><strong>${esc(TURN[state.guidance.want])}</strong><span>${state.armed ? (e.pattern.type === 'hold' ? 'Timing you, but not judging your form from here.' : 'Counting your reps, but not judging your form from here.') : 'I cannot judge your form from this angle.'}</span></div>`;
       else g.textContent = state.guidance.text;
     }
     g.classList.toggle('turn', !!wrongView);
     g.classList.toggle('small', !!wrongView && state.armed);
     g.hidden = !!wrongView && state.armed && state.activeFaults.length > 0;
   } else g.hidden = true;
-  if (wrongView) session.wasWrong = true;
-  else if (session.wasWrong && e.goodViews.includes(state.view)) { session.wasWrong = false; coach.say('Good. That is the right angle.'); }
-  speakGuidance(state.guidance, now);
+  if (wrongView) session.wasWrong ||= state.settled;
+  else if (session.wasWrong && state.settled && e.goodViews.includes(state.view)) { session.wasWrong = false; coach.say('Good. That is the right angle.'); }
+  speakGuidance(state, now);
   if (state.started) {
     const go = e.pattern.type === 'hold' ? 'Go. Hold it there.' : 'Go.';
     coach.say(wrongView ? `${go} I will ${e.pattern.type === 'hold' ? 'time you' : 'count'}, but I cannot judge your form from this angle.` : go, { interrupt: true });
@@ -439,8 +457,21 @@ function loop() {
     session.shownCue = '';
   }
 
+  // What was seen in the rep you just finished, readable from three metres: the big
+  // number turns green, or orange with what to change at the top.
+  const verdict = $('hud-verdict');
+  if (state.newRep && state.newRep.score != null) {
+    const worst = state.newRep.faults[0];
+    verdict.textContent = worst ? `Rep ${state.newRep.index}: ${worst.cue}` : '';
+    $('hud-count').dataset.rep = worst ? 'fix' : 'good';
+    $('hud-countsub').textContent = worst ? 'reps' : 'reps ✓ good form';
+    session.verdictTill = now + (worst ? 2500 : 1500);
+  }
+  if (session.verdictTill && now > session.verdictTill) clearVerdict();
+  verdict.hidden = !verdict.textContent || !cueEl.hidden || !!wrongView;
+
   // Between corrections: the muscle to use. A form warning always goes first.
-  $('hud-muscle').hidden = !session.muscles || !cueEl.hidden || !!wrongView;
+  $('hud-muscle').hidden = !session.muscles || !cueEl.hidden || !!wrongView || !verdict.hidden;
 
   recorder.frame((ctx, w, h) => paint(ctx, w, h, video, state, shot), {
     name: e.name, date: today(), count: $('hud-count').textContent, countLabel: $('hud-countsub').textContent,
@@ -678,7 +709,7 @@ function showResult() {
   const missed = session.analyzer.unjudged(), total = hold ? sum.holdSec : sum.repLog.length;
   const noForm = total > 0 && sum.avgScore == null;
   $('result-angle').hidden = !(noForm || missed > total * 0.2);
-  $('result-angle').innerHTML = `${shotPicture(e.view)}<div><h3>${noForm ? (hold ? 'Timed, but form not judged' : 'Reps counted, but form not judged') : hold ? `${missed} seconds not judged` : `${missed} of ${total} reps not judged`}</h3>
+  $('result-angle').innerHTML = `${shotFor(e)}<div><h3>${noForm ? (hold ? 'Timed, but form not judged' : 'Reps counted, but form not judged') : hold ? `${missed} seconds not judged` : `${missed} of ${total} reps not judged`}</h3>
     <p>${e.view === 'side' ? 'Next time stand side-on to the phone.' : e.view === 'front' ? 'Next time face the phone.' : 'Next time turn your back to the phone.'} ${esc(e.camera.why)}</p></div>`;
 
   // Problem and fix together, worst first, never more than three at once.

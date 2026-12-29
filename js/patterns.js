@@ -64,7 +64,7 @@ export const PATTERNS = {
       'Go until your hip crease is at least level with the top of your knee.',
       'Drive the floor away and squeeze your glutes at the top.',
     ],
-    rep: { metric: 'hipKneeGap', relative: true, minSwing: 0.16, count: 'up', downLabel: 'Bottom', upLabel: 'Standing' },
+    rep: { metric: 'hipKneeGap', relative: true, minSwing: 0.16, share: 0.33, bend: 135, count: 'up', downLabel: 'Bottom', upLabel: 'Standing' },
     depth: { metric: 'hipKneeGap', good: 0.1, label: 'Depth (hip vs knee)', lowerIsBetter: true },
     checks: [
       { id: 'depth', when: 'rep', severity: 'fault', penalty: 22,
@@ -76,7 +76,8 @@ export const PATTERNS = {
       { id: 'lockout', when: 'rep', severity: 'tip', penalty: 8,
         cue: 'Stand all the way up',
         fix: 'You are not finishing the rep standing tall. Squeeze your glutes at the top of every rep — that is where the hip gets strong.',
-        test: (r) => r.max.hipKneeGap != null && r.max.hipKneeGap < r.ref * 0.93 },
+        views: ['side'],
+        test: (r) => r.max.knee != null && r.max.knee < 158 },
       { id: 'torso', when: 'frame', severity: 'fault', penalty: 18,
         cue: 'Chest up — you are folding forward',
         fix: 'Your torso is dropping toward the floor, which moves the work off your legs and onto your lower back. Keep your chest proud and push your knees forward over your toes as you descend.',
@@ -150,7 +151,7 @@ export const PATTERNS = {
   hipthrust: {
     id: 'hipthrust', name: 'Hip thrust', group: 'Glutes', type: 'rep',
     camera: cam('side', [],
-      'Phone on the floor, side-on, 2–2.5 m away. Shoulders to knees in shot.',
+      'Phone laid on its side, on the floor or a low box, side-on to you, 2–2.5 m away. Shoulders to feet in the picture.',
       'The whole lift is a hip angle, which only reads from the side.'),
     brief: [
       'Shins vertical at the top — if they angle forward, move your feet out.',
@@ -215,7 +216,7 @@ export const PATTERNS = {
   hpush: {
     id: 'hpush', name: 'Horizontal push', group: 'Chest', type: 'rep',
     camera: cam('side', [],
-      'Phone on the floor or a bench, side-on, 2–2.5 m away. Head to feet in shot.',
+      'Phone laid on its side, level with your body, 2–2.5 m away. Head, hands and hips must stay in the picture.',
       'Lying down, only a side view shows your depth and whether your hips sag. Face-on I would just see the bar.'),
     brief: [
       'Elbows at roughly 45 degrees to your body, not flared straight out.',
@@ -300,7 +301,7 @@ export const PATTERNS = {
   hpull: {
     id: 'hpull', name: 'Row', group: 'Back', type: 'rep',
     camera: cam('side', [],
-      'Stand side-on, 2.5–3 m away, already hinged over. Whole body in shot.',
+      'Stand side-on. Phone laid on its side at hip height, 2.5–3 m away. Head to feet in the picture when you bend over.',
       'The thing that goes wrong in a row is the torso rising to help, and that only shows from the side.'),
     brief: [
       'Set your torso angle before the first rep, then do not let it change.',
@@ -311,12 +312,12 @@ export const PATTERNS = {
     rep: { metric: 'elbow', minSwing: 35, count: 'down', downLabel: 'Pulled in', upLabel: 'Arms long' },
     depth: { metric: 'elbow', good: 80, label: 'Pull depth' },
     checks: [
-      { id: 'heave', when: 'frame', severity: 'fault', penalty: 20,
+      { id: 'heave', when: 'rep', severity: 'fault', penalty: 20,
         cue: 'Keep your chest down — stop heaving',
         fix: 'Your torso is swinging up to help the weight, which turns a back exercise into a lower-back exercise. Lighten it and hold the hinge still.',
         views: ['side'],
-        active: (m) => m.hingeWobble != null,
-        test: (m) => m.hingeWobble > 17 },
+        // Pulling lifts your shoulders a little: 10–15° on good reps filmed in a gym.
+        test: (r) => r.min.torsoTilt != null && r.max.torsoTilt - r.min.torsoTilt > 22 },
       { id: 'upright', when: 'frame', severity: 'fault', penalty: 16,
         cue: 'Hinge over more',
         fix: 'You are standing too upright, so the weight is barely challenging your back. Push the hips back until your chest is closer to parallel with the floor.',
@@ -482,7 +483,7 @@ export const PATTERNS = {
   raise: {
     id: 'raise', name: 'Raise / fly', group: 'Shoulders', type: 'rep',
     camera: cam('front', ['back'],
-      'Face the phone, 2.5–3 m away, with room to each side of you in shot.',
+      'Face the phone. Phone laid on its side at chest height, 2.5–3 m away. Hold your arms out: both hands must be in the picture.',
       'Raises are judged by how high and how evenly your arms travel, which needs a front or back view.',
       { side: { where: 'Stand side-on, 2.5–3 m away, head to hips in shot.', why: 'Your arms go up in front of you, so I can only measure how high from the side.' } }),
     brief: [
@@ -501,7 +502,8 @@ export const PATTERNS = {
       { id: 'toohigh', when: 'rep', severity: 'tip', penalty: 10,
         cue: 'Do not go above shoulder height',
         fix: 'Past shoulder height your traps take over and the side delt stops working. Stop level with your shoulder.',
-        test: (r) => r.max.armpit != null && r.max.armpit > 140 },
+        // Arms level read about 100 here, because the trunk narrows towards the hips.
+        test: (r) => r.max.armpit != null && r.max.armpit > 130 },
       { id: 'swing', when: 'frame', severity: 'fault', penalty: 16,
         cue: 'Stop bouncing from the hips',
         fix: 'You are using your legs and back to throw the weight up. Lighter weight, slower reps.',
@@ -525,7 +527,7 @@ export const PATTERNS = {
   plank: {
     id: 'plank', name: 'Plank', group: 'Core', type: 'hold',
     camera: cam('side', [],
-      'Phone on the floor, side-on, 2 m away. Head to heels in shot.',
+      'Phone laid on its side, on the floor, side-on to you, 2 m away. Head to heels in the picture.',
       'A plank is judged by one straight line, which is only visible from the side.'),
     brief: [
       'Straight line from head to heels — no sagging, no peak.',
@@ -656,7 +658,7 @@ const NEEDS = {
   hinge: LEGS.slice(0, 3), deadlift: LEGS.slice(0, 3), olympic: LEGS.slice(0, 3),
   squat: LEGS, hipthrust: LEGS, lunge: LEGS, plank: LEGS, sideplank: LEGS,
   carry: LEGS, hpush: ARMS, hpull: [...ARMS, 'knees'],
-  vpush: ARMS.slice(0, 3), vpull: ARMS.slice(0, 3), curl: ARMS, triceps: ARMS, raise: ARMS, rotation: ARMS,
+  vpush: ARMS.slice(0, 3), vpull: ARMS.slice(0, 3), curl: ARMS, triceps: ARMS, raise: ['shoulders', 'elbows', 'hips'], rotation: ARMS,
 };
 
 /* How each pattern was checked: on video of real people, or only on photos of
