@@ -83,7 +83,7 @@ export class Recorder {
 
     const box = (x, label, value, big) => {
       pill(x, h - 190, 170, 150, 'rgba(0,0,0,.6)', 26); ctx.textAlign = 'center'; ctx.fillStyle = '#fff';
-      font(big, 800); ctx.fillText(value, x + 85, h - 128); font(22, 600); ctx.fillStyle = '#b6c2d1'; ctx.fillText(label, x + 85, h - 66);
+      font(big, 800); ctx.fillText(value, x + 85, h - 128); font(22, 600); ctx.fillStyle = '#b6c2d1'; ctx.fillText(label, x + 85, h - 66, 154);
     };
     box(24, hud.countLabel, hud.count, 76); box(w - 194, 'form', hud.score, 58);
 

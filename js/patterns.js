@@ -47,8 +47,14 @@ function uneven(r, name, end, limit, moved) {
   const L = `${name}L`, R = `${name}R`;
   if ([r.min[L], r.min[R], r.max[L], r.max[R]].some((x) => x == null)) return false;
   if (r.max[L] - r.min[L] < moved || r.max[R] - r.min[R] < moved) return false;
-  return Math.abs(r[end][L] - r[end][R]) > limit;
+  // The middle of all the pictures near that end of the movement: one bad picture must not decide.
+  const both = r.frames.filter((m) => m[L] != null && m[R] != null).map((m) => ({ at: (m[L] + m[R]) / 2, gap: m[L] - m[R] }));
+  const at = both.map((b) => b.at).sort((a, b) => a - b), lo = at[Math.floor(at.length * 0.1)], hi = at[Math.floor(at.length * 0.9)];
+  const near = both.filter((b) => (end === 'min' ? b.at <= lo + 0.3 * (hi - lo) : b.at >= hi - 0.3 * (hi - lo))).map((b) => b.gap).sort((a, b) => a - b);
+  return near.length > 0 && Math.abs(near[near.length >> 1]) > limit;
 }
+
+const legsClear = (m) => m.seen.knees >= 0.7 && m.seen.feet >= 0.7;
 
 export const PATTERNS = {
 
@@ -117,33 +123,33 @@ export const PATTERNS = {
       'Chest proud, long neck. The back stays flat, never rounds.',
       'Stop when you feel the hamstrings stretch, then drive the hips forward.',
     ],
-    rep: { metric: 'hinge', minSwing: 30, count: 'up', downLabel: 'Stretch', upLabel: 'Standing' },
-    depth: { metric: 'hinge', good: 105, label: 'Hinge depth' },
+    rep: { metric: 'lean', minSwing: 24, count: 'up', downLabel: 'Stretch', upLabel: 'Standing' },
+    depth: { metric: 'lean', good: 105, label: 'Hinge depth' },
     checks: [
       { id: 'rounding', when: 'frame', severity: 'danger', penalty: 26,
         cue: 'Back is rounding — chest up',
         fix: 'Your upper back looks rounded under load. Lab studies link repeated bending under load to disc damage; studies of real people are mixed. The careful choice is to keep it flat. Lighten the bar, set your shoulder blades back before you start, and keep your eyes on a spot on the floor three metres ahead.',
         approximate: true,
-        active: (m) => m.neck != null && m.hinge != null && m.hinge < 140,
+        active: (m) => m.neck != null && m.lean != null && m.lean < 140,
         test: (m) => m.neck < 128 },
-      { id: 'squatting', when: 'frame', severity: 'fault', penalty: 22,
+      // Knees and bar path are judged at the bottom of the rep, and only with the legs in plain
+      // view: behind the plates the tracker makes them up.
+      { id: 'squatting', when: 'rep', severity: 'fault', penalty: 22,
         cue: 'You are squatting it — push your hips back',
         fix: 'Your knees are bending too much, so this has turned into a squat and your hamstrings are not doing the work. Keep the shins vertical and send your hips backwards toward the wall behind you.',
-        active: (m) => m.hinge != null && m.hinge < 150,
-        test: (m) => m.knee != null && m.knee < 138 },
-      { id: 'bardrift', when: 'frame', severity: 'danger', penalty: 20,
+        test: (r) => legsClear(r.low) && r.low.knee < 138 },
+      { id: 'bardrift', when: 'rep', severity: 'danger', penalty: 20,
         cue: 'Bar is drifting away — keep it on your legs',
         fix: 'The bar has come away from your body. The further the bar is from you, the longer the lever pulling on your lower back. Think about dragging the bar down your thighs.',
-        active: (m) => m.barOverMidfoot != null && m.hinge != null && m.hinge < 150,
-        test: (m) => m.barOverMidfoot > 0.95 },
+        test: (r) => legsClear(r.low) && r.low.barOverMidfoot > 0.95 },
       { id: 'depth', when: 'rep', severity: 'fault', penalty: 16,
         cue: 'Hinge further',
         fix: 'You are cutting the range short. Push the hips back until you feel a real stretch in the hamstrings — that stretch is the point of the lift.',
-        test: (r) => r.min.hinge != null && r.min.hinge > 128 },
+        test: (r) => r.min.lean != null && r.min.lean > 132 },
       { id: 'lockout', when: 'rep', severity: 'tip', penalty: 10,
         cue: 'Stand tall and squeeze at the top',
         fix: 'Finish each rep standing fully upright with the glutes squeezed. Do not lean back past straight.',
-        test: (r) => r.max.hinge != null && r.max.hinge < 158 },
+        test: (r) => r.max.lean != null && r.max.lean < 158 },
     ],
   },
 
@@ -262,8 +268,8 @@ export const PATTERNS = {
       'Finish with the bar over the middle of your foot, biceps by your ears.',
       'Wrists stacked over the elbows, not bent back.',
     ],
-    rep: { metric: 'elbow', minSwing: 40, count: 'up', downLabel: 'Racked', upLabel: 'Locked out' },
-    depth: { metric: 'elbow', good: 90, label: 'Bottom position' },
+    rep: { metric: 'handUp', minSwing: 0.3, count: 'up', downLabel: 'Racked', upLabel: 'Locked out' },
+    depth: { metric: 'pressElbow', good: 90, label: 'Bottom position' },
     checks: [
       { id: 'leanback', when: 'frame', severity: 'danger', penalty: 22,
         cue: 'Stop leaning back — brace',
@@ -273,15 +279,15 @@ export const PATTERNS = {
       { id: 'lockout', when: 'rep', severity: 'fault', penalty: 18,
         cue: 'Press all the way to locked out',
         fix: 'You are stopping short overhead. Push until the elbows are straight and your head comes through, or the shoulder never gets the top of the range.',
-        test: (r) => r.max.elbow != null && r.max.elbow < 152 },
+        test: (r) => r.max.pressElbow != null && r.max.pressElbow < 148 },
       { id: 'depth', when: 'rep', severity: 'fault', penalty: 16,
         cue: 'Bring it down to chin level',
         fix: 'Short reps. Lower until the bar or dumbbells are at about chin height before pressing again.',
-        test: (r) => r.min.elbow != null && r.min.elbow > 102 },
+        test: (r) => r.min.pressElbow != null && r.min.pressElbow > 102 },
       { id: 'wrists', when: 'frame', severity: 'tip', penalty: 12,
         cue: 'Stack your wrists over your elbows',
         fix: 'Your wrists are bent back behind the elbows, which leaks force and aches over time. Keep the forearm straight under the weight.',
-        active: (m) => m.wristOverElbow != null && m.elbow != null && m.elbow > 140,
+        active: (m) => m.wristOverElbow != null && m.pressElbow != null && m.pressElbow > 140,
         test: (m) => m.wristOverElbow > 0.30 },
       { id: 'barpath', when: 'frame', severity: 'tip', penalty: 10,
         cue: 'Press in a straight line',
@@ -293,7 +299,7 @@ export const PATTERNS = {
         cue: 'One arm is lagging behind',
         fix: 'One arm locks out before the other. Press single-arm for a few weeks to even it up.',
         views: ['front', 'back'],
-        test: (r) => uneven(r, 'elbow', 'max', 25, 35) },
+        test: (r) => !r.max.oneArm && uneven(r, 'elbow', 'max', 25, 35) },
     ],
   },
 
@@ -646,7 +652,7 @@ PATTERNS.deadlift = {
     'Push the floor away. Hips and shoulders rise together, bar sliding up your legs.',
     'Finish standing tall. Do not lean back.',
   ],
-  checks: PATTERNS.hinge.checks.filter((c) => c.id !== 'squatting').map((c) => ({ ...c })),
+  checks: PATTERNS.hinge.checks.filter((c) => !['squatting', 'depth'].includes(c.id)).map((c) => ({ ...c })),
 };
 
 /* Which body regions must be visible before this pattern can be judged. A
@@ -654,8 +660,8 @@ PATTERNS.deadlift = {
 const LEGS = ['shoulders', 'hips', 'knees', 'feet'];
 const ARMS = ['shoulders', 'elbows', 'hands', 'hips'];
 const NEEDS = {
-  // Plates hide the feet from the side, so lifts from the floor must work without them.
-  hinge: LEGS.slice(0, 3), deadlift: LEGS.slice(0, 3), olympic: LEGS.slice(0, 3),
+  // Plates hide the legs from the side, so lifts from the floor must work without them.
+  hinge: LEGS.slice(0, 2), deadlift: LEGS.slice(0, 2), olympic: LEGS.slice(0, 3),
   squat: LEGS, hipthrust: LEGS, lunge: LEGS, plank: LEGS, sideplank: LEGS,
   carry: LEGS, hpush: ARMS, hpull: [...ARMS, 'knees'],
   vpush: ARMS.slice(0, 3), vpull: ARMS.slice(0, 3), curl: ARMS, triceps: ARMS, raise: ['shoulders', 'elbows', 'hips'], rotation: ARMS,
@@ -689,8 +695,7 @@ for (const p of Object.values(PATTERNS)) {
   for (const c of p.checks) {
     c.area = AREA_OF[c.id] || 'control';
     // Trunk and swing checks need the hips in shot; body-line checks the feet too.
-    if (['spine', 'control'].includes(c.area)) c.region = ['sag', 'pike'].includes(c.id) || (c.id === 'bardrift' && p.id !== 'olympic') ? 'feet' : 'hips';
-    if (c.id === 'squatting') c.region = 'feet';
+    if (['spine', 'control'].includes(c.area)) c.region = ['sag', 'pike'].includes(c.id) || (c.id === 'bardrift' && !['olympic', 'hinge', 'deadlift'].includes(p.id)) ? 'feet' : 'hips';
   }
 }
 // Under a carry, a dropped shoulder is a balance problem, not a joint one.

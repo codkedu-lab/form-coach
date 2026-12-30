@@ -21,14 +21,15 @@ const CAP = 9;                        // one badly seen joint must not decide al
 const LIMIT = 1;                      // average difference above which it is another movement
 const LIMIT_APART = 0.2;              // the same, for a movement out of rhythm
 const APART = 2;                      // out of rhythm: this many times your usual pace
+export const HALF = 0.55;              // on a bar, less than this much of your usual pull is not a pull-up
 const RECENT = 5;                     // compared with your latest reps: form changes as you tire
 
-/* `body`: your shoulders are what stays put (a press, a raise), not your feet. Legs
- * outside the picture are only guessed at, so they are left out. */
-export function lookOf(m, body) {
-  const o = { size: m.torsoLen, spot: body ? m.bodyX : m.feetX };
+/* `part`: what stays put. Your feet, your shoulders (a press, a raise) or your hips (a
+ * deadlift). Legs outside the picture or behind plates are only guessed at, so they are left out. */
+export function lookOf(m, part) {
+  const o = { size: m.torsoLen, spot: part === 'body' ? m.bodyX : part === 'hips' ? m.hipsX : m.feetX, y: m.bodyY, hands: m.seen.hands };
   for (const k in LOOK) o[k] = m[k];
-  if (body && (m.seen.knees < 0.5 || m.seen.feet < 0.5)) o.knee = null;
+  if (part === 'hips' || (part === 'body' && (m.seen.knees < 0.5 || m.seen.feet < 0.5))) o.knee = null;
   return o;
 }
 
@@ -51,12 +52,19 @@ function difference(a, others, { walks, legs, joint, hands }, lenient) {
   return n ? sum / n : 0;
 }
 
+/* Holding a bar, the plates hide your hands from the side. Reps with the hands in plain
+ * view, among reps where they are hidden, were done without the bar. */
+const HIDDEN = 0.55, PLAIN = 0.35;
+const emptyHanded = (hands, others) => { const o = others.map((r) => r.hands).filter((h) => h < HIDDEN); return o.length > 1 && o.length >= others.length / 2 && hands > middle(o) + PLAIN; };
+
 export class SetFinder {
   /* walks: moving about is part of the exercise. legs: what the arms do says nothing.
    * joint: the one doing the work. How far it bends is what a shallow rep gets wrong.
    * hands: they tell a rep apart even when you lie down (a bench press).
+   * press: overhead, so lifting the weights to your shoulders ends far too low.
+   * floor: the bar lies on the floor, so you bend down to it more than once before you lift.
    * trust: something else already proves it is a rep (your hands are on a bar). */
-  constructor({ walks, legs, joint, hands, trust }) { this.kind = { walks, legs, joint, hands }; this.trust = trust; this.groups = []; }
+  constructor({ walks, legs, joint, hands, trust, press, floor }) { this.kind = { walks, legs, joint, hands }; this.trust = trust; this.press = press; this.floor = floor; this.groups = []; }
 
   /* The set: the biggest group, and the newest one if two are as big. */
   get main() { let best = null; for (const g of this.groups) if (!best || g.length >= best.length) best = g; return best; }
@@ -81,6 +89,7 @@ export class SetFinder {
    * look at this moment: putting the weights down, your hands go the other way. */
   expects(start, t, now) {
     if (!this.main) return true;
+    if (this.floor && now?.hands != null && emptyHanded(now.hands, this.main)) return false;
     const way = middle(this.main.map((r) => r.turn.barHeightOverShoulder - r.start.barHeightOverShoulder));
     const went = now ? now.barHeightOverShoulder - start.barHeightOverShoulder : NaN;
     if (this.main.length > 1 && !this.kind.legs && Math.abs(way) > 0.3 && Math.abs(went) > 0.15 && went * way < 0) return false;
@@ -89,14 +98,27 @@ export class SetFinder {
 
   /* Returns true if the movement is part of the set. */
   add(rep) {
+    if (this.floor && emptyHanded(rep.hands, this.reps)) { this.groups.unshift([rep]); return false; }
     const order = [this.main, ...this.groups.filter((g) => g !== this.main).reverse()].filter(Boolean);
     let g = order.find((x) => this.fits(x, rep));
     if (!g) this.groups.push(g = []);
     g.push(rep);
     if (!this.trust) {
+      if (this.press && g.length === 3) {
+        const top = middle(g.map((r) => r.peak));
+        if (g[0].peak < 0.65 * top) g.shift();
+      }
+      // Bent down to look at the bar, long before the set. Or picked it up from the floor, for
+      // reps that stop above the floor: then you were much lower that first time.
+      if (this.floor && g.length > 2 && g.some((r) => emptyHanded(r.hands, g))) { const real = g.filter((r) => !emptyHanded(r.hands, g)); g.splice(0, g.length, ...real); }
+      if (this.floor && g.length === 3 && (g[1].t - g[0].t > APART * (g[2].t - g[1].t)
+        || g[0].start.y - Math.max(g[1].start.y, g[2].start.y) > 0.35 * g[1].start.size)) g.shift();
       if (g.length >= 4) this.dropWarmUp(g);
       if (g !== this.main) this.resume(g);
       this.fillGaps();
+    } else if (g.length === 3) {      // was the first one just stepping up to the bar?
+      const usual = middle(g.map((r) => r.turn.swing));
+      g.splice(0, 3, ...g.filter((r) => r.turn.swing >= HALF * usual));
     }
     return this.reps.includes(rep);
   }
@@ -144,7 +166,7 @@ export class SetFinder {
     for (let i = Math.min(3, g.length - 3); i >= 1; i--) {
       if (g[i].t - g[i - 1].t <= APART * pace) continue;
       const rest = g.slice(i, i + RECENT);
-      const keep = g.slice(0, i).filter((r) => this.alike(r, rest, false));
+      const keep = this.floor ? [] : g.slice(0, i).filter((r) => this.alike(r, rest, false));
       if (keep.length < i) g.splice(0, i, ...keep);
       return;
     }

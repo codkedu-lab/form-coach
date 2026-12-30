@@ -52,7 +52,7 @@ const E = [
   ['Snatch Grip Deadlift', 'deadlift', { tips: ['The wide grip drops you lower. Expect a harder time keeping the back flat; go lighter.'] }],
   ['Pause Deadlift', 'deadlift', { tips: ['Hold the pause without letting the chest drop — that is the whole point.'] }],
   ['Banded Deadlift', 'deadlift'],
-  ['Romanian Deadlift', 'hinge'],
+  ['Romanian Deadlift', 'hinge', { tips: ['Stop just below the knees and go up again. If the bar touches the floor every rep, that is a deadlift: pick Deadlift in the list.'] }],
   ['Dumbbell Romanian Deadlift', 'hinge'],
   ['Single Leg Romanian Deadlift', 'hinge', { tips: ['Hips stay square to the floor — do not let the free hip roll open.'] }],
   ['Barbell Good Morning', 'hinge', { tips: ['Go lighter than you think. The bar on your back magnifies every bit of rounding.'] }],

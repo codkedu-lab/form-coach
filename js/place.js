@@ -16,7 +16,7 @@ function anchorOf(e) {
   if (e.walks || e.fixedBar || /jump|jerk|burpee|sled|devil/i.test(e.name)) return null;
   switch (e.patternId) {
     case 'squat': return { part: 'feet', limit: TRAVEL };
-    case 'hinge': case 'deadlift': return { part: 'feet', limit: 0.9 };    // plates hide the feet, so they are seen less well
+    case 'hinge': case 'deadlift': return { part: 'hips', limit: 1.1 };    // plates hide the feet; the hips only go back and forth
     case 'raise': case 'curl': case 'triceps': case 'rotation': case 'vpull': return { part: 'body', limit: TRAVEL };
     case 'vpush': return /push press|to press/i.test(e.name) ? { part: 'feet', limit: TRAVEL } : { part: 'body', limit: TRAVEL };
     case 'hpull': return /inverted/i.test(e.name) ? null : { part: 'body', limit: 0.9 };    // heaving is a fault, but still a rep
@@ -53,11 +53,11 @@ export class Place {
   /* How far the fixed part went in these frames, in torso lengths. */
   travel(frames) {
     if (!this.anchor || frames.length < 2) return 0;
-    const feet = this.anchor.part === 'feet', xs = [], ys = [];
+    const { part } = this.anchor, feet = part === 'feet', xs = [], ys = [];
     let size = 0;
     for (const { m } of frames) {
       if (feet && m.seen.feet < 0.5) continue;
-      const x = feet ? m.feetX : m.bodyX, y = feet ? m.feetY : m.bodyY;
+      const x = m[`${part}X`], y = m[`${part}Y`];
       if (x == null || y == null) continue;
       xs.push(x); ys.push(y); size = Math.max(size, m.torsoLen);
     }

@@ -22,7 +22,7 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) =>
   ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 const TABS = ['home', 'plan', 'train', 'log', 'progress', 'settings'];
-const VERSION = 12;        // same number as in sw.js, shown in Settings
+const VERSION = 13;        // same number as in sw.js, shown in Settings
 /* Phone upright or on its side, you standing or lying: as this exercise needs it. */
 const onItsSide = (e) => /laid on its side/.test(e.camera.where);
 const lying = (e) => (e.patternId === 'plank' || /push-up/i.test(e.name) ? 'down' : e.patternId === 'hipthrust' || (e.patternId === 'hpush' && /press/i.test(e.name)) ? 'up' : '');
@@ -332,6 +332,7 @@ async function startLive() {
   btn.disabled = false;
   st.textContent = '';
   session.analyzer = new Analyzer(e);
+  pose.newSet();
   session.running = true;
   session.shownCue = '';
   coach.reset();
@@ -344,7 +345,7 @@ async function startLive() {
   document.querySelector('.stage').classList.toggle(
     'mirror', session.facing === 'user' && store.settings().mirror !== false);
 
-  session.guideSaid = performance.now(); session.turnSaid = 0; session.roomSaid = 0; session.wasWrong = false; clearVerdict();
+  session.guideSaid = performance.now(); session.turnSaid = 0; session.roomSaid = 0; session.wasWrong = session.praised = false; session.counted = 0; clearVerdict();
   const muscles = store.settings().muscles !== false ? e.muscles : null;
   session.muscles = muscles; session.lastRepAt = 0; session.remindedAt = -1; session.heldTo = 15;
   $('hud-muscle').innerHTML = muscles ? `<b>${esc(muscleList(muscles.main))}</b> ${esc(muscles.cue)}` : '';
@@ -398,7 +399,9 @@ function loop() {
   // Finding your joints takes a moment. Keep the exact picture they were found in,
   // so the skeleton in a recording sits on the body and does not trail behind it.
   const shot = recorder.active ? recorder.grab(video) : null;
-  const lms = pose.detect(shot || video, now);
+  const who = pose.who;
+  const lms = pose.detect(shot || video, now, session.analyzer.reps > 0 || session.analyzer.holdMs > 0, session.analyzer.armed);
+  if (pose.who !== who) { session.analyzer.reset(); session.counted = 0; }       // that was somebody else: start afresh with you
   const aspect = video.videoWidth && video.videoHeight ? video.videoWidth / video.videoHeight : 1;
   const state = session.analyzer.update(lms, aspect, now);
 
@@ -431,7 +434,8 @@ function loop() {
     g.hidden = !!wrongView && state.armed && state.activeFaults.length > 0;
   } else g.hidden = true;
   if (wrongView) session.wasWrong ||= state.settled;
-  else if (session.wasWrong && state.settled && e.goodViews.includes(state.view)) { session.wasWrong = false; coach.say('Good. That is the right angle.'); }
+  // Only useful before the set, and once is enough.
+  else if (session.wasWrong && session.turnSaid > 0 && !session.praised && !state.reps && state.settled && e.goodViews.includes(state.view)) { session.praised = true; coach.say('Good. That is the right angle.'); }
   speakGuidance(state, now);
   if (state.started) {
     const go = e.pattern.type === 'hold' ? 'Go. Hold it there.' : 'Go.';
@@ -474,7 +478,7 @@ function loop() {
   $('hud-muscle').hidden = !session.muscles || !cueEl.hidden || !!wrongView || !verdict.hidden;
 
   recorder.frame((ctx, w, h) => paint(ctx, w, h, video, state, shot), {
-    name: e.name, date: today(), count: $('hud-count').textContent, countLabel: $('hud-countsub').textContent,
+    name: e.name, date: today(), count: $('hud-count').textContent, countLabel: $('hud-countsub').textContent.replace(' form', ''),
     score: $('hud-score').textContent, cue: state.ok && top ? { text: top.cue, severity: top.severity } : null,
   });
 
@@ -483,13 +487,15 @@ function loop() {
     const r = state.newRep;
     const worst = r.faults[0];
     if (worst && worst.severity !== 'tip') coach.cue(worst.id, worst.cue, { interrupt: worst.severity === 'danger' });
-    else if (r.score == null || r.score >= 85) {
+    // Getting ready was taken out of the count: the voice never says a number twice, or a lower one.
+    else if (r.index > session.counted && (r.score == null || r.score >= 85)) {
       // From rep 3, about every fourth good rep: the number, then the cue. Not on fast reps: no time for it.
       const slow = session.lastRepAt && now - session.lastRepAt > 2000;
       if (session.muscles && slow && r.index - session.remindedAt >= 4) { session.remindedAt = r.index; coach.say(`${r.index}. ${session.muscles.cue}`); }
       else coach.count(r.index);
     }
     session.lastRepAt = now;
+    session.counted = Math.max(session.counted, r.index);
   }
 }
 
@@ -1277,6 +1283,7 @@ function wire() {
     session.facing = session.facing === 'user' ? 'environment' : 'user';
     try {
       await pose.startCamera($('cam'), session.facing);
+      pose.newSet();
       document.querySelector('.stage').classList.toggle(
         'mirror', session.facing === 'user' && store.settings().mirror !== false);
     } catch { toast('Could not switch camera'); }

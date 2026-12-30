@@ -15,7 +15,7 @@ import { Smoother, Wobble } from './geom.js';
 import { AREAS } from './patterns.js';
 import { Metrics } from './metrics.js';
 import { Grip } from './grip.js';
-import { SetFinder, lookOf } from './sets.js';
+import { SetFinder, lookOf, HALF } from './sets.js';
 import { Place } from './place.js';
 import { checksFor } from './catalog.js';
 
@@ -32,6 +32,8 @@ const STEP = 0.15;            // your feet went this far (torso units): that was
 const WAITED_MS = 1500;       // stood ready this long: compare reps by where you set off
 const LOST_MS = 1500;         // out of shot this long and a half-done rep is dropped
 const MIN_RISE = 0.25;        // on a bar: the shoulders must rise this much (torso units)
+const SMALL_PULL = 0.4;       // …less than this (a full pull-up is about 0.7) only counts if you come straight down again
+const STAY_MS = 2000;         // up there longer than this: you are standing on something
 const LASTING_MS = 300;       // a form warning must hold this long: one bad frame is not a fault
 const RESTING_MS = 5000;      // no movement for this long: between reps nothing is said about form
 const DANGER_CAP = 59;        // a rep with a red warning can never score well
@@ -56,9 +58,9 @@ export class Analyzer {
     this.metrics.reset();
     this.grip?.reset();
     const metric = this.pattern.rep?.metric;
-    const joint = ['hipKneeGap', 'kneeFront', 'hinge', 'hipOpen'].includes(metric) ? 'knee' : metric === 'armpit' ? 'armpit' : 'elbow';
+    const joint = ['hipKneeGap', 'kneeFront', 'lean', 'hipOpen'].includes(metric) ? 'knee' : metric === 'armpit' ? 'armpit' : 'elbow';
     this.set = new SetFinder({ walks: this.entry.walks,
-      legs: joint === 'knee', joint, hands: this.pattern.id === 'hpush' && this.place.anchor?.part === 'body', trust: !!this.grip });   // sorts real reps from the rest
+      legs: joint === 'knee', joint, hands: this.pattern.id === 'hpush' && this.place.anchor?.part === 'body', trust: !!this.grip, press: metric === 'handUp', floor: this.place.anchor?.part === 'hips' });   // sorts real reps from the rest
     this.frames = [];            // recent frames, for judging a finished rep
     this.swing = null;           // see countSwings()
     this.lastRep = null;
@@ -316,7 +318,12 @@ export class Analyzer {
     }
     // Only while you are really at it: not on the way to the rack, not between reps.
     const busy = this.settled && this.swing?.dir && t - this.swing.extT < RESTING_MS;
-    if (this.open) this.open.counts = this.isRep(this.open, t) && this.set.expects(this.open.start, this.open.t, lookOf(m, this.place.anchor?.part === 'body'));
+    if (this.open) {
+      const now = lookOf(m, this.place.anchor?.part);
+      // Letting go of the bar once you are up does not undo the rep.
+      if (t - (this.open.upT ??= t) <= 1000) this.open.hands = now.hands; else now.hands = this.open.hands;
+      this.open.counts = this.isRep(this.open, t) && this.set.expects(this.open.start, this.open.t, now);
+    }
     for (const id in this.since) if (!wrong.some((c) => c.id === id)) delete this.since[id];
     for (const c of wrong) this.since[c.id] ??= t;
     const active = busy ? wrong.filter((c) => t - this.since[c.id] >= LASTING_MS) : [];
@@ -343,10 +350,19 @@ export class Analyzer {
     return t;
   }
 
-  /* Can this movement be a rep of the exercise? */
-  isRep(rec, to) {
+  /* How long you were near the top of this movement. */
+  stayed(rec, to) {
+    const top = this.swing.ext, near = Math.abs(top - rec.from) * 0.35;
+    const f = this.frames.filter((x) => x.t > rec.fromT && x.s != null && Math.abs(x.s - top) <= near);
+    return f.length ? Math.max(to, f[f.length - 1].t) - f[0].t : 0;
+  }
+
+  /* Can this movement be a rep of the exercise? back: you have already turned round. */
+  isRep(rec, to, back) {
     const { share, bend } = this.pattern.rep, swing = Math.abs(this.swing.ext - rec.from);
     const frames = this.frames.filter((f) => f.t >= rec.setOff && f.t <= to);
+    // On a bar: stepping up onto the box lifts you too, but only half as high as a pull-up, and there you stay.
+    if (this.grip && (swing < HALF * this.usualSwing(2) || (swing < SMALL_PULL && !(back && this.stayed(rec, to) < STAY_MS)))) return false;
     // Ducking under the bar to lift it out of the rack is a dip, not a squat: a small
     // movement with nearly straight legs, and the feet step just before it or along with it.
     if (share && !(swing >= share * this.ref) && !(rec.start.knee < bend)
@@ -355,9 +371,9 @@ export class Analyzer {
   }
 
   /* The size of your reps, from the set itself and not from how you got to it. */
-  usualSwing() {
+  usualSwing(least = 3) {
     const v = this.set.reps.slice(-6).map((r) => r.swing).sort((a, b) => a - b);
-    return v.length > 2 ? v[v.length >> 1] : 0;
+    return v.length >= least ? v[v.length >> 1] : 0;
   }
 
   /* Off the bar, or out of shot: judge a rep that was already counted, and
@@ -403,13 +419,13 @@ export class Analyzer {
   lookAt(t) {
     let best = this.frames[this.frames.length - 1];
     for (const f of this.frames) if (Math.abs(f.t - t) < Math.abs(best.t - t)) best = f;
-    return lookOf(best.m, this.place.anchor?.part === 'body');
+    return lookOf(best.m, this.place.anchor?.part);
   }
 
   /* A new swing has been confirmed, starting from the turning point `from`. */
   turn(dir, from, fromT, v, t) {
     const s = this.swing;
-    this.judgeOpen(t);
+    this.judgeOpen(t, true);
     s.pivots.push({ v: from, t: fromT });
     if (s.pivots.length > 3) s.pivots.shift();
     s.dir = dir; s.ext = v; s.extT = t;
@@ -421,7 +437,7 @@ export class Analyzer {
 
   /* Judge the counted rep, using every frame from the start of the movement
    * into the turning point, through to where it ended. */
-  judgeOpen(t) {
+  judgeOpen(t, back) {
     const rec = this.open;
     if (!rec) return;
     this.open = null;
@@ -432,7 +448,7 @@ export class Analyzer {
       for (const f of this.frames) if (f.t > startT && f.t < rec.fromT && Math.abs(f.s - rec.prev.v) <= near) startT = f.t;
     }
     const fr = this.frames.filter((f) => f.t >= startT && f.t <= Math.max(s.extT, rec.fromT) + 150);
-    if (!fr.length || !this.isRep(rec, s.extT)) return;
+    if (!fr.length || !this.isRep(rec, s.extT, back)) return;
 
     const min = {}, max = {}, watched = {}, bad = {}, areaSeen = {}, views = {};
     for (const f of fr) {
@@ -451,7 +467,8 @@ export class Analyzer {
       min[metric] = Math.min(rec.from, to); max[metric] = Math.max(rec.from, to);
     }
     const view = Object.entries(views).sort((a, b) => b[1] - a[1])[0][0];
-    const summary = { min, max, view, ref: this.ref ?? 1 };
+    const low = fr.reduce((a, f) => (f.v != null && (a.v == null || f.v < a.v) ? f : a)).m;
+    const summary = { min, max, view, low, frames: fr.map((f) => f.m), ref: this.ref ?? 1 };
 
     const faults = [];
     let penalty = 0;
@@ -480,8 +497,7 @@ export class Analyzer {
     // whether the thighs or the hips do more of the work.
     let quad = null;
     if (['squat', 'lunge'].includes(this.pattern.id) && view === 'side') {
-      const low = fr.reduce((a, f) => (f.v != null && (a == null || f.v < a.v) ? f : a), null);
-      if (low && low.m.seen.feet >= VIS_THRESHOLD && low.m.shinTilt != null) quad = Math.round(low.m.shinTilt - low.m.torsoTilt);
+      if (low.seen.feet >= VIS_THRESHOLD && low.shinTilt != null) quad = Math.round(low.shinTilt - low.torsoTilt);
     }
 
     const d = this.pattern.depth;
@@ -490,8 +506,9 @@ export class Analyzer {
     const swing = Math.abs(to - rec.from);
     const there = fr.find((f) => f.t > rec.fromT && f.s != null && Math.abs(f.s - to) <= swing * 0.15);
     const arrived = there ? there.t : s.extT;
+    const hands = this.frames.filter((f) => f.t >= arrived && f.t <= arrived + 1000).map((f) => f.m.seen.hands).sort((a, b) => a - b);
     const rep = { score, areas, faults, depth: depth == null ? null : Math.round(depth * 100) / 100,
-      durationMs: Math.round(s.extT - startT), view, quad, swing, start: rec.start, turn: { ...this.lookAt(arrived), swing }, t: arrived };
+      durationMs: Math.round(s.extT - startT), view, quad, swing, peak: this.workDir * to, hands: hands[hands.length >> 1], start: rec.start, turn: { ...this.lookAt(arrived), swing }, t: arrived };
     this.lastRep = rep;
     if (!this.set.add(rep)) return;
     this.set.reps.forEach((r, i) => { r.index = i + 1; });
@@ -499,7 +516,8 @@ export class Analyzer {
   }
 
   /* Call when the set ends, so the very last rep is judged too. */
-  finish() { this.judgeOpen(this.lastT); this.sure = true; }
+  /* Never adds a rep that the screen had not shown yet: walking up to the phone looks like one. */
+  finish() { if (this.open && !this.open.counts) this.open = null; this.judgeOpen(this.lastT); this.sure = true; }
 
   /* Average over the set, or null when it could not be seen. */
   quadLean() {

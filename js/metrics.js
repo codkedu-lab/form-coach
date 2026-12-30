@@ -219,6 +219,9 @@ export class Metrics {
     // --- trunk ---
     m.torsoTilt = tiltFromVertical(shoulderMid, hipMid);
     m.hinge = angle(shoulderMid, hipMid, kneeMid);
+    // The same bend read from the trunk alone: 180 standing, 90 with a flat back. Plates
+    // hide the knees in a deadlift, but never the trunk.
+    m.lean = m.torsoTilt == null ? null : 180 - m.torsoTilt;
     m.neck = angle(earMid, shoulderMid, hipMid);
     m.bodyLine = angle(shoulderMid, hipMid, ankleMid);
     m.shoulderTilt = shoulderSpan > 1e-4 ? Math.abs(lineAngleFromHorizontal(S.L, S.R)) : null;
@@ -293,6 +296,16 @@ export class Metrics {
     m.overheadLockout = (hand && shoulderMid && m.elbow != null)
       ? (hand.y < shoulderMid.y && m.elbow > 160) : null;
 
+    /* Pressing: the higher hand, because with one arm the other just hangs or waves about.
+     * Below the shoulder is all the same: picking the weight up or putting it down is no press. */
+    const up = (q) => (W[q] && S[q] ? (shoulderMid.y - W[q].y) / torsoLen : null);
+    const hl = up('L'), hr = up('R');
+    m.handUp = hl == null && hr == null ? null : Math.max(0, hl ?? 0, hr ?? 0);
+    m.oneArm = hl != null && hr != null && Math.abs(hl - hr) > 0.5 ? 1 : 0;
+    const lifting = m.oneArm ? (hl > hr ? 'L' : 'R') : null;
+    m.pressElbow = lifting ? m[`elbow${lifting}`] : m.elbow;
+    if (lifting) m.wristOverElbow = m[`wristOverElbow${lifting}`];
+
     // --- left vs right balance ---
     for (const q of ['L', 'R']) m[`handHeight${q}`] = safeRatio(W[q] && H[q] ? H[q].y - W[q].y : null, torsoLen);
     m.handDiff = safeRatio(W.L && W.R ? Math.abs(W.L.y - W.R.y) : null, torsoLen);
@@ -324,7 +337,8 @@ export class Metrics {
     m.bodyY = shoulderMid ? shoulderMid.y : null;
     m.feetX = ankleMid ? ankleMid.x : null;
     m.feetY = ankleMid ? ankleMid.y : null;
-    m.hipY = hipMid ? hipMid.y : null;
+    m.hipsX = hipMid ? hipMid.x : null;
+    m.hipY = m.hipsY = hipMid ? hipMid.y : null;
     // Standing tall, from any angle: legs straight and longer than the trunk below it.
     // Lying with your feet to the phone, the trunk looks short against the shoulders.
     m.standing = !!(m.torsoTilt != null && m.torsoTilt < 25 && m.knee > 150 && shoulderMid.y < hipMid.y
@@ -338,7 +352,7 @@ export class Metrics {
 /* Plain-English name for each measurement, for the on-screen readout. */
 export const METRIC_LABELS = {
   elbow: 'Elbow angle', knee: 'Knee angle', hip: 'Hip angle', ankle: 'Ankle angle',
-  hinge: 'Hip hinge', torsoTilt: 'Torso lean', neck: 'Neck/upper back',
+  hinge: 'Hip hinge', lean: 'Hip hinge', torsoTilt: 'Torso lean', neck: 'Neck/upper back',
   bodyLine: 'Body line', depthBelowParallel: 'Squat depth', kneeGapRatio: 'Knee tracking',
   barDrift: 'Bar path', elbowDiff: 'Left/right arms', kneeDiff: 'Left/right legs',
   armpit: 'Arm angle from body', stanceRatio: 'Stance width',

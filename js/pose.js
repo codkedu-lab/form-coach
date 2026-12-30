@@ -6,6 +6,7 @@
  */
 
 import { PoseLandmarker } from '../vendor/vision_bundle.mjs';
+import { Follow } from './follow.js';
 
 const WASM = {
   wasmLoaderPath: new URL('../vendor/wasm/vision_wasm_internal.js', import.meta.url).href,
@@ -35,6 +36,8 @@ export class PoseEngine {
     this.lastStamp = -1;
     this.delegate = null;
     this.modelKey = null;
+    this.scoutModel = null;      // finds everyone in the picture, see follow.js
+    this.view = null;
   }
 
   get ready() { return !!this.landmarker; }
@@ -47,9 +50,10 @@ export class PoseEngine {
       baseOptions: { modelAssetPath: modelURL(modelKey), delegate },
       runningMode: 'VIDEO',
       numPoses: 1,
-      minPoseDetectionConfidence: 0.5,
-      minPosePresenceConfidence: 0.5,
-      minTrackingConfidence: 0.5,
+      // Lower than usual, because it only looks at the part of the picture where you are.
+      minPoseDetectionConfidence: 0.3,
+      minPosePresenceConfidence: 0.3,
+      minTrackingConfidence: 0.3,
       outputSegmentationMasks: false,
     });
     try {
@@ -63,6 +67,11 @@ export class PoseEngine {
       this.delegate = 'CPU';
     }
     this.modelKey = modelKey;
+    this.follow = new Follow({
+      look: (src, region, t, only) => this.look(src, region, t, only),
+      scout: (src) => this.everyone(src),
+      forget: () => this.forget(),
+    });
     onStatus('');
     return this.landmarker;
   }
@@ -110,23 +119,78 @@ export class PoseEngine {
     }
   }
 
-  /* Returns the 33 body points for this video frame, or null if nobody is seen. */
-  detect(videoEl, tMs) {
-    if (!this.landmarker || !(videoEl.videoWidth || videoEl.width)) return null;
+  /* The second, light tracker that looks who is there. Only used before a set.
+   * Loaded in the background; without it the app works as it did. */
+  async initScout() {
+    if (this.scoutModel || this.scoutFailed) return;
+    try {
+      this.scoutModel = await PoseLandmarker.createFromOptions(WASM, {
+        baseOptions: { modelAssetPath: modelURL('fast'), delegate: this.delegate || 'CPU' },
+        runningMode: 'IMAGE', numPoses: 3, minPoseDetectionConfidence: 0.4, minPosePresenceConfidence: 0.4,
+      });
+    } catch { this.scoutFailed = true; }
+  }
+
+  everyone(source) {
+    try { return (this.scoutModel?.detect(source).landmarks || []).filter((l) => l.length >= 33); }
+    catch { return []; }
+  }
+
+  run(source, tMs) {
     // MediaPipe rejects a timestamp that does not move forward.
     let stamp = Math.round(tMs);
     if (stamp <= this.lastStamp) stamp = this.lastStamp + 1;
     this.lastStamp = stamp;
-    let res;
-    try { res = this.landmarker.detectForVideo(videoEl, stamp); }
-    catch { return null; }
-    const lms = res?.landmarks?.[0];
-    return lms && lms.length >= 33 ? lms : null;
+    try {
+      const l = this.landmarker.detectForVideo(source, stamp)?.landmarks?.[0];
+      return l && l.length >= 33 ? l : null;
+    } catch { return null; }
+  }
+
+  /* Look at one part of the picture. The points come back for the whole picture.
+   * only: black out everything outside this box. */
+  look(source, region, tMs, only) {
+    if (!region) return this.run(source, tMs);
+    const sw = source.videoWidth || source.width, sh = source.videoHeight || source.height;
+    const w = (region.x1 - region.x0) * sw, h = (region.y1 - region.y0) * sh, k = Math.min(1, 640 / Math.max(w, h));
+    const cv = this.view ||= document.createElement('canvas');
+    const cw = Math.round(w * k), ch = Math.round(h * k);
+    if (cv.width !== cw || cv.height !== ch) { cv.width = cw; cv.height = ch; }
+    const ctx = cv.getContext('2d');
+    ctx.save();
+    if (only) {
+      ctx.fillRect(0, 0, cw, ch); ctx.beginPath();
+      ctx.rect((only.x0 - region.x0) * sw * k, (only.y0 - region.y0) * sh * k, (only.x1 - only.x0) * sw * k, (only.y1 - only.y0) * sh * k); ctx.clip();
+    }
+    ctx.drawImage(source, region.x0 * sw, region.y0 * sh, w, h, 0, 0, cw, ch);
+    ctx.restore();
+    const l = this.run(cv, tMs);
+    return l && l.map((p) => ({ ...p, x: region.x0 + p.x * (region.x1 - region.x0), y: region.y0 + p.y * (region.y1 - region.y0), z: p.z * (region.x1 - region.x0) }));
+  }
+
+  /* An empty picture makes the tracker let go of whoever it was following. */
+  forget() {
+    if (!this.blank) { this.blank = document.createElement('canvas'); this.blank.width = this.blank.height = 64; this.blank.getContext('2d').fillRect(0, 0, 64, 64); }
+    this.run(this.blank, this.lastStamp + 1);
+  }
+
+  /* A new set: anybody may be the one training. */
+  newSet() { this.follow?.reset(); if (this.landmarker) this.forget(); this.initScout(); }
+
+  /* Counts up each time it moves on to somebody else. */
+  get who() { return this.follow?.who ?? 0; }
+
+  /* Returns the 33 body points for this video frame, or null if nobody is seen.
+   * busy: a set is going on, so stay with this person. ready: in position, about to begin. */
+  detect(source, tMs, busy = false, ready = false) {
+    const w = source.videoWidth || source.width, h = source.videoHeight || source.height;
+    if (!this.landmarker || !w) return null;
+    return this.follow.step(source, w / h, tMs, busy, ready);
   }
 
   close() {
     this.stopCamera();
-    if (this.landmarker) { try { this.landmarker.close(); } catch { /* ignore */ } this.landmarker = null; }
+    for (const k of ['landmarker', 'scoutModel']) if (this[k]) { try { this[k].close(); } catch { /* ignore */ } this[k] = null; }
   }
 }
 

@@ -3,6 +3,7 @@
 | Check | What it uses |
 |---|---|
 | `sim.mjs` | stick figures: the logic of every movement pattern |
+| `follow.mjs` | a make-believe tracker: does it watch the right person, and look in the right place |
 | `real.mjs` | body tracks from video of a real person (see `real/README.md`) |
 | `planner.mjs` | weight suggestions, targets, and 38,400 program settings |
 
@@ -36,3 +37,12 @@ getting ready. Version 12 ends right in all 11. The rules were adjusted on these
 somewhat less on new ones. On MM-Fit the kept-aside recordings (looked at before) gave 205 of 258
 sets exact and 238 within one rep (version 11: 191 and 239). The films are private and not stored here; `sim.mjs` has stick-figure copies
 of what went wrong. Form scores were compared with the pictures by eye, not with a coach's opinion.
+
+**Busy gym, plates and bands (version 13).** 9 more sets, 67 reps, by the same person: Romanian deadlift
+from the floor, pull-ups with bands, single-arm shoulder press. Version 12 was right in 1 of 9. It followed
+a bystander, lost the person behind the bands, and called deadlifts "squatting" because the plates hide the
+knees and the tracker makes them up. Version 13 picks the person training and looks only at that part of the
+picture (`js/follow.js`), counts deadlifts by the trunk, and judges knees and bar path only when the legs are
+in view. It ends right in all 9, and still in the earlier 11. Again, the rules were adjusted on these films,
+so expect somewhat less on new ones. They were played back at 10 pictures a second on a computer, not on a
+phone. The 17 pull-up clips still give 15 right.

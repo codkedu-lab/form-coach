@@ -255,8 +255,8 @@ check('RDL with the bar drifting away from the legs is DANGER',
   play(A('Romanian Deadlift'), (v) => side({ knee: 168, hinge: v, neck: 168, barAt: 0.14 }), 172, 95),
   { reps: 1, faults: ['bardrift'] });
 check('turning it into a squat',
-  play(A('Romanian Deadlift'), (v) => side({ knee: 172 - (172 - v) * 0.8, hinge: v, neck: 168, barAt: 0.50 }), 172, 95),
-  { reps: 1, faults: ['squatting'] });
+  play(A('Romanian Deadlift'), (v) => side({ knee: 172 - (172 - v) * 0.65, hinge: v, neck: 168, barAt: 0.50 }), 172, 95),
+  { reps: 1, faults: ['depth', 'squatting'] });
 check('back rounding is flagged as DANGER',
   play(A('Deadlift'), (v) => side({ knee: 168, hinge: v, neck: v < 145 ? 112 : 168, barAt: 0.50 }), 172, 95),
   { reps: 1, faults: ['rounding'] });
@@ -311,6 +311,72 @@ function onBar(reach) { return facing({ reach }).map((p) => ({ ...p, y: p.y - (0
   const ok = before === 0 && after === 3 && an.reps === 3 && Math.max(...log) === 3;
   (ok ? pass++ : fail++);
   console.log(`${ok ? 'PASS' : 'FAIL'}  pull-ups: jumping up and dropping off do not count (before ${before}, after three ${after}, at the end ${an.reps})`);
+}
+/* Film a story: each part lasts `sec` seconds and draws the figure for k = 0…1. */
+function story(an) {
+  let t = 0;
+  const go = (sec, f) => { for (let i = 0; i < sec * 15; i++) { t += 66; go.last = an.update(shrink(f(i / (sec * 15))), 1, t); for (const c of go.last.activeFaults) go.said.add(c.id); } };
+  go.said = new Set();
+  return go;
+}
+const ease = (k) => (1 - Math.cos(Math.PI * k)) / 2, there = (k) => ease(k < 0.5 ? k * 2 : 2 - k * 2);
+const verdict = (ok, text) => { (ok ? pass++ : fail++); console.log(`${ok ? 'PASS' : 'FAIL'}  ${text}`); };
+{
+  // A band and a box: hang, step up on the box to rest, three pull-ups, step off.
+  const an = A('Pull-Up'), go = story(an), up = (d) => facing({ reach: 0.27 - d }).map((p) => ({ ...p, y: p.y - d }));
+  go(1.5, () => facing({ armpit: 12 })); go(1.5, () => up(0));
+  go(0.6, (k) => up(0.09 * ease(k))); go(3, () => up(0.09)); go(0.6, (k) => up(0.09 - 0.09 * ease(k))); const before = an.reps;
+  for (let r = 0; r < 3; r++) { go(1, () => up(0)); go(2, (k) => up(0.18 * there(k))); }
+  go(1, () => up(0)); go(0.6, (k) => up(0.09 * ease(k))); go(2, () => up(0.09)); an.finish();
+  verdict(before === 0 && an.reps === 3, `stepping up onto a box is not a pull-up (${before} before, ${an.reps} of 3)`);
+}
+{
+  // Deadlifts with big plates: the legs are hidden, so the tracker makes them up, badly.
+  const run = (name, bottom, pickUp) => {
+    const an = A(name), go = story(an);
+    let n = 0;
+    const pose = (tilt) => {
+      const p = side({ knee: 172, tilt }), wild = ++n % 7 < 4 ? 0.22 : -0.2;
+      if (tilt > 20) for (const i of [25, 26, 27, 28]) p[i] = { ...p[i], x: p[i].x + wild, y: p[i].y - 0.05, visibility: 0.6 };
+      return p.map((q, i) => (i < 25 ? { ...q, y: q.y + 0.1 * Math.max(0, tilt - 60) / 25 } : q));
+    };
+    go(3, () => pose(8)); go(1, (k) => pose(8 + 75 * ease(k)));                        // stand, bend down to the bar
+    go(3, (k) => pose(83 + 5 * Math.sin(k * 20)));                                     // fiddle with the grip
+    if (pickUp) { go(1, (k) => pose(83 - 75 * ease(k))); go(1.5, () => pose(8)); for (let r = 0; r < 5; r++) go(3, (k) => pose(8 + (bottom - 8) * there(k))); }
+    else for (let r = 0; r < 5; r++) { go(1, (k) => pose(83 - 75 * ease(k))); go(1, () => pose(8)); if (r < 4) { go(1, (k) => pose(8 + 75 * ease(k))); go(0.6, () => pose(83)); } }
+    go(2, () => pose(8)); an.finish();
+    const said = new Set([...go.said, ...an.repLog.flatMap((r) => r.faults.map((f) => f.id))]);
+    return { reps: an.reps, said: [...said].filter((x) => ['squatting', 'bardrift'].includes(x)) };
+  };
+  const a = run('Romanian Deadlift', 83, false), b = run('Deadlift', 83, false), c = run('Romanian Deadlift', 60, true);
+  verdict(a.reps === 5 && !a.said.length && b.reps === 5 && !b.said.length, `deadlifts behind plates: counted right, and nothing made up about the knees (${a.reps} and ${b.reps} of 5) ${a.said}${b.said}`);
+  verdict(c.reps === 5, `picking the bar up from the floor is not a Romanian deadlift (${c.reps} of 5)`);
+}
+{
+  // Bend down to look at the bar, stand up, talk; then five reps; let go of it and stand up.
+  const an = A('Romanian Deadlift'), go = story(an);
+  const pose = (tilt, bar) => side({ knee: 172, tilt }).map((q, i) => (i >= 15 && i <= 22 && bar ? { ...q, visibility: 0.25 } : q));
+  const updown = (bar) => { go(1, (k) => pose(8 + 75 * ease(k), bar)); go(0.5, () => pose(83, bar)); go(1, (k) => pose(83 - 75 * ease(k), bar)); go(1, () => pose(8, bar)); };
+  go(3, () => pose(8)); updown(false); go(3, () => pose(8));
+  for (let r = 0; r < 5; r++) updown(true);
+  go(1, (k) => pose(8 + 65 * ease(k), true)); go(1, (k) => pose(73 - 65 * ease(k), false)); go(3, () => pose(8)); an.finish();
+  verdict(an.reps === 5, `bending down and standing up without the bar is not a deadlift (${an.reps} of 5)`);
+}
+{
+  // One dumbbell: five presses with one arm, change hands, five with the other, put it down.
+  const an = A('Dual Dumbbell Shoulder Press'), go = story(an);
+  const low = facing({ armpit: 12 });
+  const arm = (q, reach, wave = 0) => { const a = facing({ reach }), free = facing({ armpit: 12 + wave }); return a.map((p, i) => ([11, 13, 15, 17, 19, 21].includes(i) === (q === 'L') || i < 11 || i > 22 ? p : free[i])); };
+  const mix = (a, b, k) => a.map((p, i) => ({ ...p, x: p.x + (b[i].x - p.x) * k, y: p.y + (b[i].y - p.y) * k }));
+  go(2, () => low);
+  for (const q of ['L', 'R']) {
+    go(1, (k) => mix(low, arm(q, 0.06), ease(k))); go(0.8, () => arm(q, 0.06));
+    for (let r = 0; r < 5; r++) go(1.8, (k) => arm(q, 0.06 + 0.2 * there(k), r === 0 ? 70 * there(k) : 0));      // the free arm waves for balance
+    go(1, (k) => mix(arm(q, 0.06), low, ease(k))); go(2, () => low);
+  }
+  an.finish();
+  const said = an.repLog.flatMap((r) => r.faults.map((f) => f.id));
+  verdict(an.reps === 10 && !said.includes('depth') && !said.includes('asym'), `one-arm presses: changing hands does not count (${an.reps} of 10) ${[...new Set(said)]}`);
 }
 {
   // The same idea for weights: lift them up, five presses, put them down, walk off.
