@@ -22,7 +22,7 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) =>
   ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 const TABS = ['home', 'plan', 'train', 'log', 'progress', 'settings'];
-const VERSION = 13;        // same number as in sw.js, shown in Settings
+const VERSION = 14;        // same number as in sw.js, shown in Settings
 /* Phone upright or on its side, you standing or lying: as this exercise needs it. */
 const onItsSide = (e) => /laid on its side/.test(e.camera.where);
 const lying = (e) => (e.patternId === 'plank' || /push-up/i.test(e.name) ? 'down' : e.patternId === 'hipthrust' || (e.patternId === 'hpush' && /press/i.test(e.name)) ? 'up' : '');

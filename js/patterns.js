@@ -279,7 +279,7 @@ export const PATTERNS = {
       { id: 'lockout', when: 'rep', severity: 'fault', penalty: 18,
         cue: 'Press all the way to locked out',
         fix: 'You are stopping short overhead. Push until the elbows are straight and your head comes through, or the shoulder never gets the top of the range.',
-        test: (r) => r.max.pressElbow != null && r.max.pressElbow < 148 },
+        test: (r) => r.max.pressElbow != null && r.max.pressElbow < 142 },
       { id: 'depth', when: 'rep', severity: 'fault', penalty: 16,
         cue: 'Bring it down to chin level',
         fix: 'Short reps. Lower until the bar or dumbbells are at about chin height before pressing again.',

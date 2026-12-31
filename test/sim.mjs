@@ -331,6 +331,23 @@ const verdict = (ok, text) => { (ok ? pass++ : fail++); console.log(`${ok ? 'PAS
   verdict(before === 0 && an.reps === 3, `stepping up onto a box is not a pull-up (${before} before, ${an.reps} of 3)`);
 }
 {
+  // Between reps up on the box for a rest: more than half a pull-up, but you stay there. A tired rep comes down.
+  const an = A('Pull-Up'), go = story(an), up = (d) => facing({ reach: 0.27 - d }).map((p) => ({ ...p, y: p.y - d }));
+  const pull = (n, d) => { for (let r = 0; r < n; r++) { go(1, () => up(0)); go(2, (k) => up(d * there(k))); } go(1, () => up(0)); };
+  go(1.5, () => facing({ armpit: 12 })); pull(3, 0.18);
+  go(0.6, (k) => up(0.115 * ease(k))); go(4, () => up(0.115)); go(0.6, (k) => up(0.115 - 0.115 * ease(k))); const box = an.reps;
+  pull(2, 0.115); an.finish();
+  verdict(box === 3 && an.reps === 5, `resting high on the box is not a pull-up, a short tired one is (${box} of 3, then ${an.reps} of 5)`);
+}
+{
+  // Three pull-ups, a rest, take hold again and change legs on the box, two more.
+  const an = A('Pull-Up'), go = story(an), up = (d) => facing({ reach: 0.27 - d }).map((p) => ({ ...p, y: p.y - d }));
+  const pull = (n) => { for (let r = 0; r < n; r++) { go(1, () => up(0)); go(2, (k) => up(0.18 * there(k))); } go(1, () => up(0)); };
+  go(1.5, () => facing({ armpit: 12 })); pull(3); go(4, () => facing({ armpit: 12 }));
+  go(0.7, () => up(0)); go(1.2, (k) => up(0.108 * there(k))); const swap = an.reps; pull(2); an.finish();
+  verdict(swap === 3 && an.reps === 5, `changing legs on the box after a rest is not a pull-up (${swap} of 3, then ${an.reps} of 5)`);
+}
+{
   // Deadlifts with big plates: the legs are hidden, so the tracker makes them up, badly.
   const run = (name, bottom, pickUp) => {
     const an = A(name), go = story(an);

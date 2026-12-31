@@ -59,8 +59,12 @@ const at = (l) => (l ? (l[23].x + l[24].x) / 2 : null);
   // Long time bent over the bar, then standing up fast: the head must not leave the view for long.
   const w = world(); let lost = 0;
   w.people = [person(0.5, 0.6, 0.2, true)]; w.run(20, false);
-  w.people = [person(0.5, 0.58, 0.2)];
-  for (let i = 0; i < 20; i++) if (!w.run(0.1, true)) lost++;
+  const down = person(0.5, 0.6, 0.2, true), up = person(0.5, 0.58, 0.2);
+  for (let i = 1; i <= 20; i++) {      // up in half a second
+    const k = Math.min(1, i / 5);
+    w.people = [down.map((p, j) => ({ ...p, x: p.x + k * (up[j].x - p.x), y: p.y + k * (up[j].y - p.y) }))];
+    if (!w.run(0.1, true)) lost++;
+  }
   check(lost === 0, `standing up after a long time bent over: never lost (${lost / 10} s)`);
 }
 {
@@ -83,6 +87,21 @@ const at = (l) => (l ? (l[23].x + l[24].x) / 2 : null);
   const g = new Follow({ look: () => me, scout: () => [wrong], forget: () => resets++ }); resets = 0;
   for (let t = 0; t < 30000; t += 100) g.step(null, 0.6, t, false);
   check(resets <= 5, `and if they never agree it stops trying (${resets} times)`);
+}
+{
+  // Bands across the face: found close up only. And the lines sometimes jump onto something else.
+  const me = person(0.5, 0.55, 0.15), upside = me.map((p) => ({ ...p, y: 0.6 - (p.y - 0.55) })), faint = me.map((p) => ({ ...p, visibility: 0.1 }));
+  let held = true, odd = null, got = 0, nonsense = 0;
+  const f = new Follow({ scout: () => [me], forget: () => { held = false; },
+    look: (_, r) => { if (odd) return odd; if (!held && r && r.y1 - r.y0 < 0.85) held = true; return held ? me : null; } });
+  for (let t = 0; t < 20000; t += 200) {
+    if (t % 3000 === 0) held = false;
+    odd = t % 5000 === 1000 ? upside : t % 5000 === 2600 ? faint : null;
+    const l = f.step(null, 0.6, t, t > 4000);
+    if (l === upside) nonsense++; else if (l) got++;
+  }
+  check(got >= 90, `lost behind the bands: found again at once, close up (seen in ${got} of 100 pictures)`);
+  check(nonsense === 0, 'lines that turn upside down between two pictures are not believed');
 }
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

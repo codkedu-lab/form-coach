@@ -10,7 +10,8 @@
 
 const VIS = 0.4;
 const CHECK_MS = 1500;       // how often to look who else is there, before the set
-const BLIND_MS = 400;        // nobody found this long: look afresh, where you just were and in the whole picture
+const GLIDE = 0.08;          // the view moves by at most this share of itself per picture, or the tracker loses you
+const SOON_MS = 1500;        // so soon after seeing you, a body that is somewhere else is not yours
 const MISFIT = 0.3;          // the two trackers disagree by this much of a trunk length: look afresh
 const PAST_MS = 12000;       // the view must hold everything you did in this time…
 const KNOWN_MS = 4000;       // …and only closes in after watching you this long
@@ -52,6 +53,12 @@ export function roomOf(l, aspect) {
   return around(b, { x0: hx - 1.3 * trunk / aspect, x1: hx + 1.3 * trunk / aspect, y0: hy - 2.6 * trunk, y1: hy + 1.8 * trunk });
 }
 
+/* Your trunk, from hips to shoulders, and where its middle is. */
+function trunkOf(l, aspect) {
+  const sx = (l[11].x + l[12].x) / 2 * aspect, sy = (l[11].y + l[12].y) / 2, hx = (l[23].x + l[24].x) / 2 * aspect, hy = (l[23].y + l[24].y) / 2;
+  return { x: sx - hx, y: sy - hy, cx: (sx + hx) / 2, cy: (sy + hy) / 2 };
+}
+
 function upright(l, aspect) {
   const x = ((l[11].x + l[12].x) - (l[23].x + l[24].x)) * aspect, y = (l[23].y + l[24].y) - (l[11].y + l[12].y);
   return y > 0.8 * Math.hypot(x, y);
@@ -76,9 +83,29 @@ export class Follow {
   /* look(source, region, t, only) → points or null (only: hide the rest); scout(source) → everyone in the
    * picture; forget() makes the tracker start afresh. */
   constructor({ look, scout, forget }) { Object.assign(this, { look, scout, forget }); this.reset(); }
-  reset() { this.region = null; this.seenAt = null; this.checkedAt = -Infinity; this.outAt = null; this.who = 0; this.past = []; this.doubts = 0; this.last = null; this.tries = 0; }
+  reset() { this.region = null; this.want = null; this.checkedAt = -Infinity; this.who = 0; this.past = []; this.doubts = 0; this.last = null; this.tries = 0; }
 
-  go(region) { this.region = region; this.outAt = null; this.forget(); }
+  go(region) { this.region = region; this.want = null; this.forget(); }
+
+  /* Lost you. With bands across your face the tracker hardly ever finds you in a wide view,
+   * but mostly does close up: so first right where you were, then wider, then everywhere. */
+  find(source, aspect, t, wrong, good) {
+    const at = this.last && [regionFor(boxOf(this.last.l), aspect), regionFor(boxOf(this.last.l), aspect), regionFor(roomOf(this.last.l, aspect), aspect), null][this.tries % 4];
+    if (!at && !this.region && !wrong) return null;          // it was looking everywhere already
+    this.tries++;
+    this.go(at || null);
+    const l = this.look(source, this.region, t);
+    if (good(l)) return l;
+    if (l) this.forget();
+    return null;
+  }
+
+  /* No body turns over or crosses the room between two pictures: then the lines sit on something else. */
+  jumped(l, aspect, t) {
+    if (!this.last || t - this.last.t > SOON_MS) return false;
+    const a = trunkOf(this.last.l, aspect), b = trunkOf(l, aspect), size = Math.hypot(a.x, a.y), room = (0.7 + 3 * (t - this.last.t) / 1000) * size;
+    return Math.hypot(a.x - b.x, a.y - b.y) > room || Math.hypot(a.cx - b.cx, a.cy - b.cy) > room;
+  }
 
   /* You stepped out of the picture and it found somebody else: clearly smaller, and
    * nowhere near where you were. */
@@ -91,24 +118,18 @@ export class Follow {
   /* busy: a set is going on. Then nobody else can take over. ready: you are in position.
    * Then the fit is left alone: behind bands the second tracker is the one that is wrong. */
   step(source, aspect, t, busy, ready) {
-    this.seenAt ??= t;
+    const good = (l) => l && boxOf(l) && !(busy && this.stranger(l, aspect)) && !this.jumped(l, aspect, t);
     let l = this.look(source, this.region, t);
-    if (l && (!boxOf(l) || (busy && this.stranger(l, aspect)))) l = null;
-
-    if (!l) {
-      if (t - this.seenAt > BLIND_MS && t - (this.freshAt ?? -Infinity) > BLIND_MS) {
-        this.freshAt = t;
-        this.go(this.last && this.tries++ % 2 === 0 ? regionFor(this.last, aspect) : null);
-      }
-    } else { this.seenAt = t; this.last = roomOf(l, aspect); this.tries = 0; }
+    if (!good(l)) l = this.find(source, aspect, t, !!l, good);
+    if (l) { this.last = { t, l }; this.tries = 0; }
 
     if (this.scout && !busy && t - this.checkedAt >= CHECK_MS) {
       this.checkedAt = t;
       const all = this.scout(source).filter((p) => boxOf(p)).sort((a, b) => claim(b, aspect) - claim(a, aspect));
       const best = all[0];
       if (best && (!l || (overlap(boxOf(best), boxOf(l)) < 0.3 && claim(best, aspect) > 1.25 * claim(l, aspect)))) {
-        this.go(regionFor(roomOf(best, aspect), aspect));
-        this.seenAt = t;
+        this.go(regionFor(boxOf(best), aspect));
+        this.last = { t, l: best }; this.tries = 0;
         const was = this.past[this.past.length - 1];
         if (!was || overlap(was.b, boxOf(best)) < 0.3) { this.who++; this.past = []; }      // else: it is you, found again
         // The others may stand in the same part of the picture, so first show only you.
@@ -119,29 +140,33 @@ export class Follow {
       // Same person: do both see the same body? Three tries, then the main one may be right.
       const same = l && !ready && all.find((p) => overlap(boxOf(p), boxOf(l)) > 0.5);
       if (same && apart(l, same, aspect) > MISFIT) {
-        if (++this.doubts <= 3) { this.forget(); l = this.look(source, this.region, t) || same; }
+        if (++this.doubts <= 3) { this.go(regionFor(boxOf(same), aspect)); l = this.look(source, this.region, t); if (!l || !boxOf(l)) l = same; this.last = { t, l }; }
       } else if (same) this.doubts = 0;
     }
     if (l) this.aim(l, aspect, t);
     return l;
   }
 
-  /* Move the view only when you leave it, or when it could be much closer: every
-   * move means finding you again. */
+  /* Move the view only when you leave it, or when it could be much closer. It glides there:
+   * after a jump the tracker would have to find you again. */
   aim(l, aspect, t) {
     const b = boxOf(l), r = this.region || { x0: 0, y0: 0, x1: 1, y1: 1 };
+    if (!b) return;
     // Bent over or lying down you will stand up again, so always keep the room for it.
     this.past.push({ t, b, room: upright(l, aspect) ? b : roomOf(l, aspect) });
     while (t - this.past[0].t > PAST_MS) this.past.shift();
+    const area = (q) => (q.x1 - q.x0) * (q.y1 - q.y0), need = regionFor(this.past.map((p) => p.room).reduce(around), aspect);
     const out = (b.x0 < r.x0 + 0.02 && r.x0 > 0) || (b.x1 > r.x1 - 0.02 && r.x1 < 1) || (b.y0 < r.y0 + 0.02 && r.y0 > 0) || (b.y1 > r.y1 - 0.02 && r.y1 < 1);
-    if (out) {
-      this.outAt ??= t;
-      if (t - this.outAt >= 200) this.go(regionFor(roomOf(l, aspect), aspect));
-      return;
-    }
-    this.outAt = null;
-    if (t - this.past[0].t < KNOWN_MS) return;
-    const want = regionFor(this.past.map((p) => p.room).reduce(around), aspect), area = (q) => (q.x1 - q.x0) * (q.y1 - q.y0);
-    if (area(want) < 0.65 * area(r)) this.go(want);
+    if (out) this.want = regionFor(around(roomOf(l, aspect), b), aspect);
+    else if (area(need) > 1.5 * area(r)) this.want = need;           // found close up: widen again
+    else if (t - this.past[0].t >= KNOWN_MS && area(need) < 0.65 * area(r)) this.want = need;
+    if (this.want) this.glide(r);
+  }
+  glide(r) {
+    const step = GLIDE * Math.max(r.x1 - r.x0, r.y1 - r.y0), q = {};
+    let there = true;
+    for (const k in r) { const d = this.want[k] - r[k]; q[k] = r[k] + Math.max(-step, Math.min(step, d)); if (Math.abs(d) > step) there = false; }
+    this.region = q;
+    if (there) this.want = null;
   }
 }

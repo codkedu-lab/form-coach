@@ -54,7 +54,7 @@ function difference(a, others, { walks, legs, joint, hands }, lenient) {
 
 /* Holding a bar, the plates hide your hands from the side. Reps with the hands in plain
  * view, among reps where they are hidden, were done without the bar. */
-const HIDDEN = 0.55, PLAIN = 0.35;
+const HIDDEN = 0.65, PLAIN = 0.27;
 const emptyHanded = (hands, others) => { const o = others.map((r) => r.hands).filter((h) => h < HIDDEN); return o.length > 1 && o.length >= others.length / 2 && hands > middle(o) + PLAIN; };
 
 export class SetFinder {
@@ -161,7 +161,9 @@ export class SetFinder {
   dropWarmUp(g) {
     // Less than half a movement right before the first full one: getting into place.
     const full = middle(g.map((r) => r.turn.swing));
-    while (g.length > 3 && g[0].turn.swing < full / 2) g.shift();
+    // …but a press that ended as high as the others was only seen from halfway up.
+    const top = middle(g.map((r) => r.peak));
+    while (g.length > 3 && g[0].turn.swing < full / 2 && !(this.press && g[0].peak > 0.85 * top)) g.shift();
     const pace = this.pace(g);
     for (let i = Math.min(3, g.length - 3); i >= 1; i--) {
       if (g[i].t - g[i - 1].t <= APART * pace) continue;

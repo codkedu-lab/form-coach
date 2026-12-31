@@ -34,6 +34,8 @@ const LOST_MS = 1500;         // out of shot this long and a half-done rep is dr
 const MIN_RISE = 0.25;        // on a bar: the shoulders must rise this much (torso units)
 const SMALL_PULL = 0.4;       // …less than this (a full pull-up is about 0.7) only counts if you come straight down again
 const STAY_MS = 2000;         // up there longer than this: you are standing on something
+const JUST_HELD_MS = 2000;    // on a bar: this soon after taking hold…
+const CLEAR = 0.75;           // …a pull must be this much of your usual one
 const LASTING_MS = 300;       // a form warning must hold this long: one bad frame is not a fault
 const RESTING_MS = 5000;      // no movement for this long: between reps nothing is said about form
 const DANGER_CAP = 59;        // a rep with a red warning can never score well
@@ -179,7 +181,7 @@ export class Analyzer {
           guidance: frame || (this.reps ? { level: 'setup', quiet: true, text: 'Off the bar, not counting. Take hold again to carry on.' }
             : { level: 'setup', text: 'Take hold of the bar. I start counting when you hang.' }) });
       }
-      if (!was) { started = !this.armed; this.armed = true; }
+      if (!was) { started = !this.armed; this.armed = true; this.heldT = tMs; }
       this.readings = readings;
     } else if (!this.armed) {
       // Standing with the dumbbells before a row, or sitting on the bench before a
@@ -306,7 +308,7 @@ export class Analyzer {
       this.countSwings([...this.last3].sort((a, b) => a - b)[this.last3.length >> 1], q.t);
     }
     if (this.swing?.dir && t - this.swing.extT > IDLE_MS) {
-      this.judgeOpen(t);
+      if (!(this.open && this.shortPull(this.open))) this.judgeOpen(t);     // that one waits until you come down
       // Lifting the weights off the floor, a pause, then the first rep: two
       // movements the same way. Start afresh after a pause, or the first rep is lost
       // in the lift. Not once the set is going: a pause halfway is still one rep.
@@ -362,13 +364,19 @@ export class Analyzer {
     const { share, bend } = this.pattern.rep, swing = Math.abs(this.swing.ext - rec.from);
     const frames = this.frames.filter((f) => f.t >= rec.setOff && f.t <= to);
     // On a bar: stepping up onto the box lifts you too, but only half as high as a pull-up, and there you stay.
-    if (this.grip && (swing < HALF * this.usualSwing(2) || (swing < SMALL_PULL && !(back && this.stayed(rec, to) < STAY_MS)))) return false;
+    // Having just taken hold you may still be changing legs on it, so that first one must be a clear pull.
+    const part = rec.fromT - this.heldT < JUST_HELD_MS ? CLEAR : HALF;
+    if (this.grip && (swing < part * this.usualSwing(2) || (swing < SMALL_PULL && !(back && this.stayed(rec, to) < STAY_MS)))) return false;
+    // Smaller than your usual pull: a tired rep comes down again, on the box you stay up.
+    if (this.shortPull(rec) && !(back && this.stayed(rec, to) < STAY_MS)) return false;
     // Ducking under the bar to lift it out of the rack is a dip, not a squat: a small
     // movement with nearly straight legs, and the feet step just before it or along with it.
     if (share && !(swing >= share * this.ref) && !(rec.start.knee < bend)
       && this.place.travel(this.frames.filter((f) => f.t >= rec.setOff - WAITED_MS && f.t <= to)) > STEP) return false;
     return this.place.allows(frames);
   }
+
+  shortPull(rec) { const swing = Math.abs(this.swing.ext - rec.from); return !!this.grip && swing >= SMALL_PULL && swing < CLEAR * this.usualSwing(2); }
 
   /* The size of your reps, from the set itself and not from how you got to it. */
   usualSwing(least = 3) {
@@ -378,7 +386,7 @@ export class Analyzer {
 
   /* Off the bar, or out of shot: judge a rep that was already counted, and
    * forget the movement so far so that it cannot turn into another one. */
-  letGo(t) { this.judgeOpen(t); this.swing = null; this.last3 = []; }
+  letGo(t) { this.judgeOpen(t, !!this.open && !!this.swing && this.shortPull(this.open)); this.swing = null; this.last3 = []; }
 
   /* Follow the measurement up and down. A turn is only believed once it has come
    * back by `need`, which is what keeps wobbles from counting. */
