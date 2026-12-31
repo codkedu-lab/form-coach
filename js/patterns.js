@@ -54,7 +54,9 @@ function uneven(r, name, end, limit, moved) {
   return near.length > 0 && Math.abs(near[near.length >> 1]) > limit;
 }
 
-const legsClear = (m) => m.seen.knees >= 0.7 && m.seen.feet >= 0.7;
+/* Behind the plates the tracker makes up your legs, often folded as if you sat on your heels.
+ * Nobody lifts a bar off the floor like that, so then the legs are not judged. */
+const legsClear = (m) => m.seen.knees >= 0.8 && m.seen.feet >= 0.8 && m.knee >= 70;
 
 export const PATTERNS = {
 

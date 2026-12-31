@@ -48,7 +48,10 @@ so expect somewhat less on new ones. They were played back at 10 pictures a seco
 phone. The 17 pull-up clips still give 15 right.
 
 
-**The same films, made harder (version 14).** @@RESULTS@@ What came out of it: when the tracker loses
+**The same films, made harder (version 14).** The 9 sets were played again with the picture dark, 35 % of the pictures missing, half the
+pictures, the person smaller, and mirrored. Sets counted exactly, version 13 → 14: dark 7 → 9, missing pictures
+6 → 9, half the pictures (5 a second) 6 → 7, and with version 14 small 9 and mirrored 9 of 9; all 20 films as they
+are: 20. The rules were adjusted on these films, so expect somewhat less on new ones. What came out of it: when the tracker loses
 you behind bands, a fresh look in a wide view finds you in 13-29 % of the pictures, close up in 56-71 %. Bent
 over it is the other way round, so the search depends on your position. Just before it loses you it is often
 wrong already, so the position it searches from is a moment older. And two checks on every reading: a head
