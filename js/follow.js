@@ -11,6 +11,9 @@
 const VIS = 0.4;
 const CHECK_MS = 1500;       // how often to look who else is there, before the set
 const GLIDE = 0.08;          // the view moves by at most this share of itself per picture, or the tracker loses you
+const STEADY_MS = 400;       // seen this long without a break: that is really you…
+const AGO_MS = 250;          // …as you were this long ago
+const AGREE_MS = 250;        // two looks within this time may back each other up
 const SOON_MS = 1500;        // so soon after seeing you, a body that is somewhere else is not yours
 const MISFIT = 0.3;          // the two trackers disagree by this much of a trunk length: look afresh
 const PAST_MS = 12000;       // the view must hold everything you did in this time…
@@ -59,6 +62,17 @@ function trunkOf(l, aspect) {
   return { x: sx - hx, y: sy - hy, cx: (sx + hx) / 2, cy: (sy + hy) / 2 };
 }
 
+/* Can a body look like this? The head sits past the shoulders, never back at the hips. Behind
+ * plates and bands the lines sometimes do that and stay so for seconds. Not judged when
+ * the trunk points at the camera: then it is too short to tell. */
+export function possible(l, aspect) {
+  const t = trunkOf(l, aspect), size = Math.hypot(t.x, t.y), wide = Math.hypot((l[11].x - l[12].x) * aspect, l[11].y - l[12].y);
+  if (size < 0.6 * wide) return true;
+  const nx = l[0].x * aspect, sx = t.cx + t.x / 2, sy = t.cy + t.y / 2, hx = t.cx - t.x / 2, hy = t.cy - t.y / 2;
+  const past = ((nx - sx) * t.x + (l[0].y - sy) * t.y) / (size * size);
+  return past > -0.3 && Math.hypot(nx - sx, l[0].y - sy) < Math.hypot(nx - hx, l[0].y - hy);
+}
+
 function upright(l, aspect) {
   const x = ((l[11].x + l[12].x) - (l[23].x + l[24].x)) * aspect, y = (l[23].y + l[24].y) - (l[11].y + l[12].y);
   return y > 0.8 * Math.hypot(x, y);
@@ -83,14 +97,19 @@ export class Follow {
   /* look(source, region, t, only) → points or null (only: hide the rest); scout(source) → everyone in the
    * picture; forget() makes the tracker start afresh. */
   constructor({ look, scout, forget }) { Object.assign(this, { look, scout, forget }); this.reset(); }
-  reset() { this.region = null; this.want = null; this.checkedAt = -Infinity; this.who = 0; this.past = []; this.doubts = 0; this.last = null; this.tries = 0; }
+  reset() { this.region = null; this.want = null; this.checkedAt = -Infinity; this.who = 0; this.past = []; this.doubts = 0; this.sure = null; this.doubted = null; this.lately = []; this.tries = 0; }
 
   go(region) { this.region = region; this.want = null; this.forget(); }
 
   /* Lost you. With bands across your face the tracker hardly ever finds you in a wide view,
-   * but mostly does close up: so first right where you were, then wider, then everywhere. */
+   * but mostly does close up: so first right where you were, then wider, then everywhere.
+   * Bent over you may be standing by now, and your face can be seen: first with room for that. */
   find(source, aspect, t, wrong, good) {
-    const at = this.last && [regionFor(boxOf(this.last.l), aspect), regionFor(boxOf(this.last.l), aspect), regionFor(roomOf(this.last.l, aspect), aspect), null][this.tries % 4];
+    let at = null;
+    if (this.sure) {
+      const { l } = this.sure, close = regionFor(boxOf(l), aspect), room = regionFor(roomOf(l, aspect), aspect);
+      at = (upright(l, aspect) ? [close, close, room, null] : [room, null, close, room])[this.tries % 4];
+    }
     if (!at && !this.region && !wrong) return null;          // it was looking everywhere already
     this.tries++;
     this.go(at || null);
@@ -100,11 +119,22 @@ export class Follow {
     return null;
   }
 
-  /* No body turns over or crosses the room between two pictures: then the lines sit on something else. */
+  /* Just before the tracker loses you the lines are often wrong already. So what counts as
+   * you is a moment ago, and only when you had been seen without a break. */
+  trust(l, t) {
+    if (!l) { this.lately = []; return; }
+    this.tries = 0;
+    this.lately.push({ t, l });
+    while (t - this.lately[1]?.t >= STEADY_MS) this.lately.shift();
+    if (this.lately.length > 2 && t - this.lately[0].t >= STEADY_MS) this.sure = [...this.lately].reverse().find((x) => t - x.t >= AGO_MS);
+    else this.sure ??= { t, l };
+  }
+
+  /* No body turns over or crosses the room in a moment: then the lines sit on something else. */
   jumped(l, aspect, t) {
-    if (!this.last || t - this.last.t > SOON_MS) return false;
-    const a = trunkOf(this.last.l, aspect), b = trunkOf(l, aspect), size = Math.hypot(a.x, a.y), room = (0.7 + 3 * (t - this.last.t) / 1000) * size;
-    return Math.hypot(a.x - b.x, a.y - b.y) > room || Math.hypot(a.cx - b.cx, a.cy - b.cy) > room;
+    if (!this.sure || t - this.sure.t > SOON_MS) return false;
+    const a = trunkOf(this.sure.l, aspect), b = trunkOf(l, aspect), size = Math.hypot(a.x, a.y), sec = (t - this.sure.t) / 1000;
+    return Math.hypot(a.x - b.x, a.y - b.y) > (0.4 + 0.9 * sec) * size || Math.hypot(a.cx - b.cx, a.cy - b.cy) > (0.7 + 3 * sec) * size;
   }
 
   /* You stepped out of the picture and it found somebody else: clearly smaller, and
@@ -118,18 +148,26 @@ export class Follow {
   /* busy: a set is going on. Then nobody else can take over. ready: you are in position.
    * Then the fit is left alone: behind bands the second tracker is the one that is wrong. */
   step(source, aspect, t, busy, ready) {
-    const good = (l) => l && boxOf(l) && !(busy && this.stranger(l, aspect)) && !this.jumped(l, aspect, t);
+    const body = (l) => l && boxOf(l) && possible(l, aspect) && !(busy && this.stranger(l, aspect));
+    const good = (l) => {
+      if (!body(l)) return false;
+      if (!this.jumped(l, aspect, t)) return true;
+      // Too fast to be true. But when a fresh look says the same, it is.
+      const d = this.doubted;
+      this.doubted = { t, l };
+      return !!d && t - d.t <= AGREE_MS && apart(l, d.l, aspect) < (d.t === t ? 0.3 : 0.6);
+    };
     let l = this.look(source, this.region, t);
     if (!good(l)) l = this.find(source, aspect, t, !!l, good);
-    if (l) { this.last = { t, l }; this.tries = 0; }
+    this.trust(l, t);
 
     if (this.scout && !busy && t - this.checkedAt >= CHECK_MS) {
       this.checkedAt = t;
-      const all = this.scout(source).filter((p) => boxOf(p)).sort((a, b) => claim(b, aspect) - claim(a, aspect));
+      const all = this.scout(source).filter((p) => boxOf(p) && possible(p, aspect)).sort((a, b) => claim(b, aspect) - claim(a, aspect));
       const best = all[0];
       if (best && (!l || (overlap(boxOf(best), boxOf(l)) < 0.3 && claim(best, aspect) > 1.25 * claim(l, aspect)))) {
         this.go(regionFor(boxOf(best), aspect));
-        this.last = { t, l: best }; this.tries = 0;
+        this.sure = { t, l: best }; this.lately = []; this.tries = 0;
         const was = this.past[this.past.length - 1];
         if (!was || overlap(was.b, boxOf(best)) < 0.3) { this.who++; this.past = []; }      // else: it is you, found again
         // The others may stand in the same part of the picture, so first show only you.
@@ -140,7 +178,7 @@ export class Follow {
       // Same person: do both see the same body? Three tries, then the main one may be right.
       const same = l && !ready && all.find((p) => overlap(boxOf(p), boxOf(l)) > 0.5);
       if (same && apart(l, same, aspect) > MISFIT) {
-        if (++this.doubts <= 3) { this.go(regionFor(boxOf(same), aspect)); l = this.look(source, this.region, t); if (!l || !boxOf(l)) l = same; this.last = { t, l }; }
+        if (++this.doubts <= 3) { this.go(regionFor(boxOf(same), aspect)); l = this.look(source, this.region, t); if (!l || !boxOf(l) || !possible(l, aspect)) l = same; this.sure = { t, l }; this.lately = []; }
       } else if (same) this.doubts = 0;
     }
     if (l) this.aim(l, aspect, t);

@@ -1,6 +1,6 @@
 /* follow.mjs — does it watch the right person, and look in the right place?
  * Uses a make-believe tracker: node test/follow.mjs */
-import { Follow, boxOf } from '../js/follow.js';
+import { Follow, boxOf, possible } from '../js/follow.js';
 
 let pass = 0, fail = 0;
 const check = (ok, text) => { (ok ? pass++ : fail++); console.log(`${ok ? 'PASS' : 'FAIL'}  ${text}`); };
@@ -60,8 +60,8 @@ const at = (l) => (l ? (l[23].x + l[24].x) / 2 : null);
   const w = world(); let lost = 0;
   w.people = [person(0.5, 0.6, 0.2, true)]; w.run(20, false);
   const down = person(0.5, 0.6, 0.2, true), up = person(0.5, 0.58, 0.2);
-  for (let i = 1; i <= 20; i++) {      // up in half a second
-    const k = Math.min(1, i / 5);
+  for (let i = 1; i <= 20; i++) {      // up in 0.8 s, faster than in any of the films
+    const k = Math.min(1, i / 8);
     w.people = [down.map((p, j) => ({ ...p, x: p.x + k * (up[j].x - p.x), y: p.y + k * (up[j].y - p.y) }))];
     if (!w.run(0.1, true)) lost++;
   }
@@ -93,7 +93,7 @@ const at = (l) => (l ? (l[23].x + l[24].x) / 2 : null);
   const me = person(0.5, 0.55, 0.15), upside = me.map((p) => ({ ...p, y: 0.6 - (p.y - 0.55) })), faint = me.map((p) => ({ ...p, visibility: 0.1 }));
   let held = true, odd = null, got = 0, nonsense = 0;
   const f = new Follow({ scout: () => [me], forget: () => { held = false; },
-    look: (_, r) => { if (odd) return odd; if (!held && r && r.y1 - r.y0 < 0.85) held = true; return held ? me : null; } });
+    look: (_, r) => { if (odd && held) return odd; if (!held && r && r.y1 - r.y0 < 0.85) held = true; return held ? me : null; } });
   for (let t = 0; t < 20000; t += 200) {
     if (t % 3000 === 0) held = false;
     odd = t % 5000 === 1000 ? upside : t % 5000 === 2600 ? faint : null;
@@ -102,6 +102,10 @@ const at = (l) => (l ? (l[23].x + l[24].x) / 2 : null);
   }
   check(got >= 90, `lost behind the bands: found again at once, close up (seen in ${got} of 100 pictures)`);
   check(nonsense === 0, 'lines that turn upside down between two pictures are not believed');
+}
+{
+  const me = person(0.5, 0.55, 0.2), bow = person(0.5, 0.6, 0.2, true), odd = bow.map((p, i) => (i === 0 ? { ...p, x: 0.62 } : p));
+  check(possible(me, 0.6) && possible(bow, 0.6) && !possible(odd, 0.6), 'a head behind the hips is not a body');
 }
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

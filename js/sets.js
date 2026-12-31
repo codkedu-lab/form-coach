@@ -54,8 +54,8 @@ function difference(a, others, { walks, legs, joint, hands }, lenient) {
 
 /* Holding a bar, the plates hide your hands from the side. Reps with the hands in plain
  * view, among reps where they are hidden, were done without the bar. */
-const HIDDEN = 0.65, PLAIN = 0.27;
-const emptyHanded = (hands, others) => { const o = others.map((r) => r.hands).filter((h) => h < HIDDEN); return o.length > 1 && o.length >= others.length / 2 && hands > middle(o) + PLAIN; };
+const HIDDEN = 0.65, PLAIN = 0.27, CLEARLY = 0.7;
+const emptyHanded = (hands, others) => { const o = others.map((r) => r.hands).filter((h) => h < HIDDEN); return o.length > 1 && o.length >= others.length / 2 && hands > CLEARLY && hands > middle(o) + PLAIN; };
 
 export class SetFinder {
   /* walks: moving about is part of the exercise. legs: what the arms do says nothing.
