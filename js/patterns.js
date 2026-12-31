@@ -323,7 +323,8 @@ export const PATTERNS = {
         fix: 'Your torso is swinging up to help the weight, which turns a back exercise into a lower-back exercise. Lighten it and hold the hinge still.',
         views: ['side'],
         // Pulling lifts your shoulders a little: 10–15° on good reps filmed in a gym.
-        test: (r) => r.min.torsoTilt != null && r.max.torsoTilt - r.min.torsoTilt > 22 },
+        // Only during the pull: before the first one you are still bending down into place.
+        test: (r) => { const v = r.work.map((m) => m.torsoTilt).filter((x) => x != null); return v.length > 2 && Math.max(...v) - Math.min(...v) > 22; } },
       { id: 'upright', when: 'frame', severity: 'fault', penalty: 16,
         cue: 'Hinge over more',
         fix: 'You are standing too upright, so the weight is barely challenging your back. Push the hips back until your chest is closer to parallel with the floor.',
@@ -347,8 +348,8 @@ export const PATTERNS = {
   vpull: {
     id: 'vpull', name: 'Pull-up / pulldown', group: 'Back', type: 'rep',
     camera: cam('front', ['back'],
-      'Face the phone, 3 m away, with the bar and your whole body in shot.',
-      'From the front I can see whether you swing, and whether one arm is pulling more than the other.'),
+      'Face the phone, or turn your back to it, 3 m away, with the bar and your whole body in shot.',
+      'I can see how high you get, how far you hang, and whether both arms bend the same. I cannot see your back muscles working, your shoulder blades, or swinging forwards and back.'),
     brief: [
       'Start from a full dead hang with straight arms.',
       'Pull your elbows down to your ribs; think of driving them into your back pockets.',
@@ -368,11 +369,11 @@ export const PATTERNS = {
         test: (r) => r.max.elbow != null && r.max.elbow < 148 },
       { id: 'kipping', when: 'frame', severity: 'fault', penalty: 18,
         cue: 'You are swinging — control it',
-        fix: 'Your hips are swinging to generate the pull. Squeeze your glutes and point your toes slightly forward to lock your body still.',
+        fix: 'Your hips are swinging from side to side. Squeeze your glutes and point your toes slightly forward to lock your body still.',
         active: (m) => m.hipSwing != null,
         test: (m) => m.hipSwing > 0.45 },
       { id: 'asym', when: 'rep', severity: 'fault', penalty: 16,
-        cue: 'One arm is pulling harder',
+        cue: 'Pull evenly with both arms',
         fix: 'You are drifting toward one side as you pull. Pause halfway up and even yourself out before finishing.',
         views: ['front', 'back'],
         test: (r) => uneven(r, 'elbow', 'min', 25, 35) },

@@ -46,3 +46,12 @@ picture (`js/follow.js`), counts deadlifts by the trunk, and judges knees and ba
 in view. It ends right in all 9, and still in the earlier 11. Again, the rules were adjusted on these films,
 so expect somewhat less on new ones. They were played back at 10 pictures a second on a computer, not on a
 phone. The 17 pull-up clips still give 15 right.
+
+
+**The same films, made harder (version 14).** @@RESULTS@@ What came out of it: when the tracker loses
+you behind bands, a fresh look in a wide view finds you in 13-29 % of the pictures, close up in 56-71 %. Bent
+over it is the other way round, so the search depends on your position. Just before it loses you it is often
+wrong already, so the position it searches from is a moment older. And two checks on every reading: a head
+sits past the shoulders, never at the hips (0 % of the good readings, 93 % of one long wrong one), and a trunk
+does not turn faster than people do (at most 0.65 trunk lengths in 0.3 s and 1.0 in 0.6 s in all films), unless
+a second, fresh look says the same.

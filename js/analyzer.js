@@ -288,7 +288,8 @@ export class Analyzer {
     if (cfg.relative && v != null && isFinite(v)) this.learnTall(v, this.settled);
     m.repRef = this.ref;
 
-    const wrong = this.frameFaults(m);
+    // Stepping off the box swings you too: not judged until the first pull-up since taking hold.
+    const wrong = this.frameFaults(m).filter((c) => !(c.id === 'kipping' && this.grip && !(this.lastRep?.t > this.heldT)));
     const watched = [], areas = new Set();
     for (const c of this.checks(m.view)) {
       if (c.region && m.seen[c.region] < VIS_THRESHOLD) continue;
@@ -476,7 +477,7 @@ export class Analyzer {
     }
     const view = Object.entries(views).sort((a, b) => b[1] - a[1])[0][0];
     const low = fr.reduce((a, f) => (f.v != null && (a.v == null || f.v < a.v) ? f : a)).m;
-    const summary = { min, max, view, low, frames: fr.map((f) => f.m), ref: this.ref ?? 1 };
+    const summary = { min, max, view, low, frames: fr.map((f) => f.m), work: fr.filter((f) => f.t >= rec.fromT).map((f) => f.m), ref: this.ref ?? 1 };
 
     const faults = [];
     let penalty = 0;
